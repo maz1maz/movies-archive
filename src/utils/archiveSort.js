@@ -1,10 +1,11 @@
 // همون ترتیب الفبایی پیش‌فرض سرور (worker.js، /api/films)، سمت مرورگر:
-// «The» ابتدای عنوان نادیده گرفته می‌شه و عنوان‌هایی که با عدد شروع می‌شن آخر میان.
+// «The» ابتدای عنوان نادیده گرفته می‌شه و عنوان‌هایی که با عدد یا علامت شروع می‌شن اول میان.
 // برای بارگذاری کل آرشیو با ?order=none که مرتب‌سازی رو از D1 برداشته.
 function sortKey(title) {
   const t = String(title || '')
   const key = t.toLowerCase().startsWith('the ') ? t.slice(4) : t
-  return { digit: /^[0-9]/.test(key) ? 1 : 0, key: key.toLowerCase() }
+  // group 0 = عدد/علامت (قبل از «A» تو ASCII)، group 1 = حروف — مثل ORDER BY سرور
+  return { digit: key.charAt(0) < 'A' ? 0 : 1, key: key.toLowerCase() }
 }
 
 export function sortArchiveByTitle(films) {
