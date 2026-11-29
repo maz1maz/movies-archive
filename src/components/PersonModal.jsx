@@ -173,7 +173,7 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
   // نسخه‌ی دیجیتالی (با بج بلوری روش) رو به‌عنوان نماینده نگه می‌داریم.
   const seenKeys = new Map()
   for (const f of matchingFilmsRaw) {
-    const key = `${(f.title || '').trim().toLowerCase()}::${f.year || ''}`
+    const key = f.imdbId ? `tt:${f.imdbId}` : `${(f.title || '').trim().toLowerCase()}::${f.year || ''}`
     const existing = seenKeys.get(key)
     if (!existing || (f.mediaType === 'digital' && existing.mediaType !== 'digital')) {
       seenKeys.set(key, f)
@@ -195,7 +195,7 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
         const fy = Number(f.year)
         return fy === y || fy === y - 1
       })
-      const keys = new Set(near.map((f) => `${normT(f.title)}::${f.year}`))
+      const keys = new Set(near.map((f) => f.imdbId || `${normT(f.title)}::${f.year}`))
       if (keys.size === 1) hits = near
     }
     return hits

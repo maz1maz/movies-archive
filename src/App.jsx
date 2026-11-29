@@ -950,12 +950,14 @@ export default function App() {
   // loadFilms ست می‌شن)، پس فیلتر/slice دوباره لازم نیست.
   // کرایتریون فقط روی رکورد فیزیکی ثبت می‌شه؛ نسخه‌ی دیجیتال همون فیلم هم
   // باید نشونش رو بگیره (فیلد جدا، تا موقع ادیت تو رکورد دیجیتال ذخیره نشه).
+  // کلید یکسان‌سازی نسخه‌های یک فیلم: اول imdbId (عنوان بلوری/دیجیتال ممکنه فرق کنه)، وگرنه عنوان+سال
+  const filmKey = (f) => (f.imdbId ? `tt:${f.imdbId}` : `${(f.title || '').trim().toLowerCase()}::${f.year || ''}`)
   const criterionKeys = useMemo(
     () =>
       new Set(
         allFilmsUnfiltered
           .filter((f) => f.mediaType !== 'digital' && f.criterion)
-          .map((f) => `${(f.title || '').trim().toLowerCase()}::${f.year || ''}`)
+          .map((f) => filmKey(f))
       ),
     [allFilmsUnfiltered]
   )
@@ -965,7 +967,7 @@ export default function App() {
     () =>
       films.map((f) =>
         f.mediaType === 'digital' && !f.criterion &&
-        criterionKeys.has(`${(f.title || '').trim().toLowerCase()}::${f.year || ''}`)
+        criterionKeys.has(filmKey(f))
           ? { ...f, criterionViaCopy: true }
           : f
       ),
@@ -979,12 +981,12 @@ export default function App() {
       new Set(
         allFilmsUnfiltered
           .filter((f) => f.mediaType !== 'digital')
-          .map((f) => `${(f.title || '').trim().toLowerCase()}::${f.year || ''}`)
+          .map((f) => filmKey(f))
       ),
     [allFilmsUnfiltered]
   )
   const hasBlurayCopy = (f) =>
-    f.mediaType === 'digital' && blurayKeys.has(`${(f.title || '').trim().toLowerCase()}::${f.year || ''}`)
+    f.mediaType === 'digital' && blurayKeys.has(filmKey(f))
   // برعکسش: کلیدهای فیلم‌هایی که نسخه‌ی دیجیتال هم دارن، برای نشون‌دادن نشان
   // «دیجیتال هم داره» روی کارت‌های بلوری همون فیلم/سریال
   const digitalKeys = useMemo(
@@ -992,12 +994,12 @@ export default function App() {
       new Set(
         allFilmsUnfiltered
           .filter((f) => f.mediaType === 'digital')
-          .map((f) => `${(f.title || '').trim().toLowerCase()}::${f.year || ''}`)
+          .map((f) => filmKey(f))
       ),
     [allFilmsUnfiltered]
   )
   const hasDigitalCopy = (f) =>
-    f.mediaType !== 'digital' && digitalKeys.has(`${(f.title || '').trim().toLowerCase()}::${f.year || ''}`)
+    f.mediaType !== 'digital' && digitalKeys.has(filmKey(f))
 
   // نسخه‌ی مقابل (فیزیکی/دیجیتال) همون فیلم رو برمی‌گردونه — برای نشون‌دادن
   // لوکیشن نسخه‌ی دیگه (قفسه یا هارد) کنار بج «هم داره»، نه فقط خود بولین.
@@ -1005,7 +1007,7 @@ export default function App() {
     const physicalByKey = {}
     const digitalByKey = {}
     for (const f of allFilmsUnfiltered) {
-      const key = `${(f.title || '').trim().toLowerCase()}::${f.year || ''}`
+      const key = filmKey(f)
       if (f.mediaType === 'digital') {
         ;(digitalByKey[key] = digitalByKey[key] || []).push(f)
       } else {
@@ -1017,7 +1019,7 @@ export default function App() {
 
   const findSiblingFilm = (f) => {
     if (!f) return null
-    const key = `${(f.title || '').trim().toLowerCase()}::${f.year || ''}`
+    const key = filmKey(f)
     const candidates = f.mediaType === 'digital' ? physicalByKey[key] : digitalByKey[key]
     if (!candidates || !candidates.length) return null
     if (candidates.length === 1) return candidates[0]
