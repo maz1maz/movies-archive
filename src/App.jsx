@@ -193,7 +193,12 @@ export default function App() {
   // فیلمی که با کلیک رو برچسب موقعیت (Closet/Row/Section) تو صفحه‌ی فیلم انتخاب شده
   const [shelfFocus, setShelfFocus] = useState(null)
   // شماره‌ی جایگاه هر فیلم تو قفسه (برای برچسب موقعیت کارت‌ها/لیست)
-  const slotIndex = useMemo(() => buildSlotIndex(allFilmsUnfiltered || []), [allFilmsUnfiltered])
+  // فقط فیلم‌های فیزیکی (سبک‌تر از کل آرشیو) — برای شماره‌ی اسلات و قفسه‌ها
+  const [physicalFilms, setPhysicalFilms] = useState([])
+  const slotIndex = useMemo(
+    () => buildSlotIndex(physicalFilms.length ? physicalFilms : allFilmsUnfiltered || []),
+    [physicalFilms, allFilmsUnfiltered]
+  )
   const showOnShelf = (film) => {
     setShelfFocus(film)
     setShowLocationBrowser('section')
@@ -375,7 +380,7 @@ export default function App() {
     // داره») باید همینجا صدا زده بشه.
     // با تأخیر: روی تلویزیون (شبکه‌ی کند) این ~۶ مگابایت، اول صفحه و عکس‌های
     // اولیه رو هم گیر می‌ندازه؛ صفحه‌ی اصلی الان با /api/films/counts پر می‌شه.
-    const allFilmsTimer = setTimeout(loadAllFilmsUnfiltered, 3000)
+    const allFilmsTimer = setTimeout(() => { loadPhysicalFilms(); loadAllFilmsUnfiltered() }, 3000)
     return () => clearTimeout(allFilmsTimer)
   }, [])
 
@@ -392,7 +397,6 @@ export default function App() {
 
   // قفسه‌ها فقط فیلم‌های فیزیکی لازم دارن (~۷ هزار ردیف). فچ کل آرشیو (۱۸ هزار+، ~۴۰ مگ)
   // گاهی روی Worker با exceededMemory می‌ترکه و قفسه خالی می‌شد؛ این لیست سبک‌تره.
-  const [physicalFilms, setPhysicalFilms] = useState([])
   const loadPhysicalFilms = () => {
     return fetch('/api/films?mediaType=physical')
       .then((r) => r.json())
@@ -404,6 +408,7 @@ export default function App() {
   }, [showLocationBrowser])
 
   const loadAllFilmsUnfiltered = () => {
+    loadPhysicalFilms()
     return fetch('/api/films')
       .then((r) => r.json())
       .then((data) => {
@@ -1634,7 +1639,7 @@ export default function App() {
               setShelfNavFilms((physicalFilms.length ? physicalFilms : allFilmsUnfiltered).filter((f) => f.mediaType !== 'digital'))
               setSelected(film)
             }}
-            onFilmsChanged={() => { loadPhysicalFilms(); loadAllFilmsUnfiltered() }}
+            onFilmsChanged={loadAllFilmsUnfiltered}
             onClose={() => {
               setShowLocationBrowser(false)
               setShelfFocus(null)
