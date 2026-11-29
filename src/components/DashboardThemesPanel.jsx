@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import DashboardPosterCard from './DashboardPosterCard.jsx'
 import PeriodMindMap from './PeriodMindMap.jsx'
 import PeriodAccordion from './PeriodAccordion.jsx'
@@ -59,7 +59,16 @@ function FilmGrid({ films, onOpenFilm, subtitleFor }) {
   )
 }
 
-export default function DashboardThemesPanel({ films, onOpenFilm }) {
+export default function DashboardThemesPanel({ films: allFilms, onOpenFilm }) {
+  // فهرست سبک فقط فیلم‌های دارای داده‌ی Wikidata؛ اگه نیومد، از لیست کل استفاده می‌شه
+  const [wdFilms, setWdFilms] = useState(null)
+  useEffect(() => {
+    fetch('/api/films/wikidata-list')
+      .then((r) => r.json())
+      .then((d) => { if (Array.isArray(d)) setWdFilms(d) })
+      .catch(() => {})
+  }, [])
+  const films = wdFilms || allFilms
   const [view, setView] = useState('subjects') // subjects | periods | bw | money
   const [picked, setPicked] = useState(null) // { label, films }
   // نمای دوره‌ها: مایند مپ یا فهرست خط زمان. وضعیت مایند مپ (گره‌های باز و
