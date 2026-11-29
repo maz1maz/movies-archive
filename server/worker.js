@@ -331,7 +331,11 @@ async function handleFetch(request, env, ctx) {
     // ---- ظرفیت بخش‌ها: طبق کمدهای فیزیکی (مثل src/utils/sectionCapacity.js) ----
     //   C1–C4: S1 ۵۵ · S2/S3 هر کدام ۳۵ | C5–C6: S1 ۵۵ · S2 ۴۵ | C7–C8: S1 ۴۰ · S2 ۳۰
     // (S3 فقط تو C1–C4 هست.) قبلاً یه عدد برای همه‌ی کمدها تو KV بود (حداکثر ۶۵).
+    // فعلاً محدودیت ظرفیت خاموشه (موقع چیدن قفسه‌ها بخش‌ها عمداً کمی پُر می‌شن و فیلم تازه نباید
+    // بلاک بشه). برای روشن‌کردن دوباره: true. جدول ظرفیت‌ها برای نمایش تو اپ می‌مونه.
+    const ENFORCE_SECTION_CAPACITY = false
     const capacityFor = async (closet, shelf) => {
+      if (!ENFORCE_SECTION_CAPACITY) return Number.MAX_SAFE_INTEGER
       const c = Number(closet) || 1
       const s = String(shelf)
       if (c <= 4) return s === '1' ? 55 : 35
@@ -1307,7 +1311,14 @@ async function handleFetch(request, env, ctx) {
             }
           }
         }
-        if (updated.closet && updated.row && updated.shelf && updated.mediaType !== 'digital') {
+        // سقف ظرفیت فقط وقتی چک می‌شه که فیلم به این بخش بره یا تعداد نسخه‌هاش زیاد بشه؛
+        // ویرایش بقیه‌ی فیلد‌ها (امتیاز، عنوان، ...) تو بخشی که از قبل پُره نباید بلاک بشه.
+        const locationChanged =
+          String(updated.closet ?? '') !== String(existing.closet ?? '') ||
+          String(updated.row ?? '') !== String(existing.row ?? '') ||
+          String(updated.shelf ?? '') !== String(existing.shelf ?? '')
+        const copiesGrew = Number(updated.copies || 1) > Number(existing.copies || 1)
+        if (updated.closet && updated.row && updated.shelf && updated.mediaType !== 'digital' && (locationChanged || copiesGrew)) {
           const resCap = await db
             .prepare(
               'SELECT SUM(CASE WHEN COALESCE(copies, 1) <= 0 THEN 1 ELSE COALESCE(copies, 1) END) as total FROM films WHERE closet = ? AND row = ? AND shelf = ? AND id != ?'
