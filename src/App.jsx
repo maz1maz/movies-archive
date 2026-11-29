@@ -390,6 +390,19 @@ export default function App() {
       .catch(() => {})
   }
 
+  // قفسه‌ها فقط فیلم‌های فیزیکی لازم دارن (~۷ هزار ردیف). فچ کل آرشیو (۱۸ هزار+، ~۴۰ مگ)
+  // گاهی روی Worker با exceededMemory می‌ترکه و قفسه خالی می‌شد؛ این لیست سبک‌تره.
+  const [physicalFilms, setPhysicalFilms] = useState([])
+  const loadPhysicalFilms = () => {
+    return fetch('/api/films?mediaType=physical')
+      .then((r) => r.json())
+      .then((data) => { if (Array.isArray(data)) setPhysicalFilms(data) })
+      .catch(() => {})
+  }
+  useEffect(() => {
+    if (showLocationBrowser) loadPhysicalFilms()
+  }, [showLocationBrowser])
+
   const loadAllFilmsUnfiltered = () => {
     return fetch('/api/films')
       .then((r) => r.json())
@@ -1614,14 +1627,14 @@ export default function App() {
           <LocationBrowserModal
             initialView={showLocationBrowser === 'wall' ? 'wall' : 'section'}
             focusFilm={shelfFocus}
-            films={allFilmsUnfiltered}
+            films={physicalFilms.length ? physicalFilms : allFilmsUnfiltered}
             canEdit={!isGuest && !isViewer}
             onSelectFilm={(film) => {
               setForceFilmOverlay(true)
-              setShelfNavFilms(allFilmsUnfiltered.filter((f) => f.mediaType !== 'digital'))
+              setShelfNavFilms((physicalFilms.length ? physicalFilms : allFilmsUnfiltered).filter((f) => f.mediaType !== 'digital'))
               setSelected(film)
             }}
-            onFilmsChanged={loadAllFilmsUnfiltered}
+            onFilmsChanged={() => { loadPhysicalFilms(); loadAllFilmsUnfiltered() }}
             onClose={() => {
               setShowLocationBrowser(false)
               setShelfFocus(null)
