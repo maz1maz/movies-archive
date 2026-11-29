@@ -96,6 +96,11 @@ export default function DashboardPanel({ films, onBack, onOpenFilm, onOpenPerson
             )
           })}
         </nav>
+        {!films?.length ? (
+          // لیست کل آرشیو هنوز نرسیده (چند ثانیه اول بعد از بازکردن اپ) — به‌جای صفر نشون بده در حال لود
+          <p className="dashboard-panel-loading">Loading the archive… (numbers appear in a few seconds)</p>
+        ) : (
+          <>
         {tab === 'overview' && <DashboardOverview films={films} onOpenFilm={onOpenFilm} onOpenPerson={onOpenPerson} isAdmin={isAdmin} onFilmsChanged={onFilmsChanged} />}
         <Suspense fallback={<div className="dashboard-panel-loading">Loading…</div>}>
           {tab === 'wrapped' && <DashboardWrappedPanel films={films} onOpenPerson={onOpenPerson} />}
@@ -118,6 +123,8 @@ export default function DashboardPanel({ films, onBack, onOpenFilm, onOpenPerson
           {tab === 'export' && <DashboardExportPanel films={films} />}
           {tab === 'roadmap' && <DashboardRoadmapPanel />}
         </Suspense>
+          </>
+        )}
       </div>
     </div>
   )
