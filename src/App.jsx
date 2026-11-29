@@ -412,17 +412,31 @@ export default function App() {
     if (showLocationBrowser) loadPhysicalFilms()
   }, [showLocationBrowser])
 
+  // کل آرشیو تکه‌تکه (۲٫۵ هزارتایی) گرفته می‌شه: یه پاسخ ~۴۰ مگابایتی روی Worker/گوشی
+  // می‌شکست و داشبورد/قفسه‌ها صفر می‌موند. اگه endpoint تکه‌ای نبود، همون فچ قدیمی.
   const loadAllFilmsUnfiltered = () => {
     loadPhysicalFilms()
-    // order=none: سرور مرتب نمی‌کنه (نصف ردیف‌های خوانده‌شده‌ی D1)، اینجا مرتب می‌شه
-    return fetch('/api/films?order=none')
-      .then((r) => r.json())
-      .then((data) => {
-        // همون مشکل loadFilms: اگه بجای آرایه، پاسخ خطا برگرده (مثلاً زیر بار
-        // یه ایمپورت بزرگ)، نباید کل شمارش/آمار آرشیو صفر بشه.
-        if (Array.isArray(data)) setAllFilmsUnfiltered(sortArchiveByTitle(data))
-      })
-      .catch(() => {})
+    const PAGE = 2500
+    return (async () => {
+      const all = []
+      let after = 0
+      for (;;) {
+        const r = await fetch(`/api/films/chunk?after=${after}&limit=${PAGE}`)
+        const d = await r.json()
+        if (!Array.isArray(d)) throw new Error('chunk')
+        all.push(...d)
+        const last = d.length ? d[d.length - 1]._rid : 0
+        if (d.length < PAGE || !(last > after)) break
+        after = last
+      }
+      setAllFilmsUnfiltered(sortArchiveByTitle(all))
+    })().catch(() =>
+      // order=none: سرور مرتب نمی‌کنه (نصف ردیف‌های خوانده‌شده‌ی D1)، اینجا مرتب می‌شه
+      fetch('/api/films?order=none')
+        .then((r) => r.json())
+        .then((data) => { if (Array.isArray(data)) setAllFilmsUnfiltered(sortArchiveByTitle(data)) })
+        .catch(() => {})
+    )
   }
 
   // لینک‌دهی مستقیم به یه فیلم خاص: وقتی یه فیلم بازه، آدرس صفحه رو به‌روز

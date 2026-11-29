@@ -1111,6 +1111,16 @@ async function handleFetch(request, env, ctx) {
         return json(films, 200, headers)
       }
 
+      // ---- GET /api/films/chunk?after=<rowid>&limit=N ----
+      // بارگذاری کل آرشیو تکه‌تکه (به‌جای یک پاسخ ~۴۰ مگابایتی که روی Worker با
+      // exceededMemory می‌شکست و داشبورد/قفسه‌ها صفر می‌موند). بدون ORDER BY غیر از rowid.
+      if (method === 'GET' && pathname === '/api/films/chunk') {
+        const after = Math.max(0, parseInt(url.searchParams.get('after') || '0', 10) || 0)
+        const lim = Math.min(3000, Math.max(1, parseInt(url.searchParams.get('limit') || '2000', 10) || 2000))
+        const rows = await db.prepare('SELECT rowid AS _rid, * FROM films WHERE rowid > ? ORDER BY rowid LIMIT ?').bind(after, lim).all()
+        return json((rows.results || []).map(parseFilmRow), 200, corsHeaders)
+      }
+
       // ---- GET /api/films/wikidata-list ----
       // تب Themes داشبورد فقط فیلم‌های دارای داده‌ی Wikidata رو لازم داره. قبلاً از
       // فچ کل آرشیو (۱۸ هزار ردیف، دهه‌ها مگابایت) می‌ساخت و روی گوشی خالی (۰) می‌موند
