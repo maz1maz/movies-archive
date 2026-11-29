@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { sortKey, compareTitles } from '../utils/shelfOrder.js'
+import { sectionCapacity, sectionNumsFor } from '../utils/sectionCapacity.js'
 import { IconClose, IconPin, IconFilm, IconBookshelf, IconPrinter, IconDownload, IconArchive } from './icons.jsx'
 import { getSpineColor, getEditionBadge, getStudioBadgeText } from '../utils/shelfDisplay.js'
 import { proxyImg } from '../utils/proxyImg.js'
@@ -49,37 +50,6 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
   // دو نمای صفحه‌ی Shelves: «section» (یه بخش + پر/خالی/جابه‌جایی) و «wall» (همه‌ی بخش‌ها پشت سر هم)
   const [shelvesView, setShelvesView] = useState(initialView)
   const overlayHandlers = useOverlayClose(onClose)
-  const [capacities, setCapacities] = useState({})
-  const SECTIONS = useMemo(
-    () => BASE_SECTIONS.map((sec) => ({ ...sec, capacity: Number(capacities[sec.num]) || DEFAULT_CAPACITY })),
-    [capacities]
-  )
-  useEffect(() => {
-    fetch('/api/settings/section-capacities')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => data && setCapacities(data))
-      .catch(() => {})
-  }, [])
-  const [capEditor, setCapEditor] = useState(null) // {1:'60',2:'60',3:'60'} | null
-  const [capSaving, setCapSaving] = useState(false)
-  const saveCapacities = async () => {
-    setCapSaving(true)
-    try {
-      const res = await fetch('/api/settings/section-capacities', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(capEditor),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data.error || 'save failed')
-      setCapacities(data)
-      setCapEditor(null)
-    } catch (e) {
-      alert(e.message)
-    } finally {
-      setCapSaving(false)
-    }
-  }
   // جلدها باید ایستاده و کنار هم (افقی) باشن، مثل BookshelfView: قفسه به
   // ردیف‌های bluray-shelf-row تقسیم می‌شه و تعداد هر ردیف از عرض قفسه میاد
   const shelfRef = useRef(null)
@@ -102,6 +72,11 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
   const [closet, setCloset] = useState(focusFilm?.closet ? String(focusFilm.closet) : '')
   const [row, setRow] = useState(focusFilm?.row ? String(focusFilm.row) : '')
   const [shelf, setShelf] = useState(focusFilm?.shelf ? String(focusFilm.shelf) : '')
+  // ظرفیت هر بخش به کمد بستگی داره (C1–C4: ۵۵/۳۵/۳۵، C5–C6: ۵۵/۴۵، C7–C8: ۴۰/۳۰)
+  const SECTIONS = useMemo(
+    () => sectionNumsFor(closet).map((num) => ({ num, label: `Section ${num}`, capacity: sectionCapacity(closet, num) })),
+    [closet]
+  )
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [filmQuery, setFilmQuery] = useState('')
   const [moving, setMoving] = useState(false)
@@ -492,9 +467,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
   // Bookshelf بمونه و ردیف خالیِ اضافه نسازه (نوار «x / ظرفیت» ظرفیت کامل رو نشون می‌ده)
   const shelfSlots = useMemo(() => {
     const free = Math.max(0, (currentSection?.capacity || 0) - shelfCases.length)
-    const rowsUsed = Math.max(1, Math.ceil(shelfCases.length / casesPerRow))
-    const roomInRows = rowsUsed * casesPerRow - shelfCases.length
-    const ghosts = Math.min(free, roomInRows)
+    const ghosts = free
     return [...shelfCases, ...Array.from({ length: ghosts }, (_, i) => ({ ghost: true, ghostIdx: i }))]
   }, [shelfCases, currentSection, casesPerRow])
 
@@ -744,7 +717,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
             totalSections++
             const films = [...sectionIndex[`${c}|${r}|${sh}`]].sort(compareTitles)
             allTitles.push(...films)
-            const cap = SECTIONS.find((x) => x.num === sh)?.capacity || DEFAULT_CAPACITY
+            const cap = sectionCapacity(c, sh)
             let slot = 0
             const items = films
               .map((f) => {
@@ -1114,7 +1087,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
               onFilmsChanged={onFilmsChanged}
               closet={closet}
               focusRow={row}
-              capacityFor={(sh) => SECTIONS.find((x) => x.num === String(sh))?.capacity || DEFAULT_CAPACITY}
+              capacityFor={(c, sh) => sectionCapacity(c, sh)}
               onPickCloset={(c) => {
                 setCloset(c)
                 setRow('')
@@ -1166,40 +1139,9 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                 {SECTIONS.map((sec) => (
                   <span className="cabinet-map-legend-item" key={sec.num}>
                     <span className={`cabinet-map-legend-swatch cabinet-map-legend-swatch-s${sec.num}`} /> {sec.label} · cap{' '}
-                    {capEditor ? (
-                      <input
-                        type="number"
-                        min="1"
-                        max={DEFAULT_CAPACITY}
-                        className="capacity-input"
-                        value={capEditor[sec.num]}
-                        onChange={(e) => setCapEditor({ ...capEditor, [sec.num]: e.target.value })}
-                      />
-                    ) : (
-                      sec.capacity
-                    )}
+                    {sec.capacity}
                   </span>
                 ))}
-                {canEdit &&
-                  (capEditor ? (
-                    <>
-                      <button type="button" className="shelf-back-btn" disabled={capSaving} onClick={saveCapacities}>
-                        {capSaving ? 'Saving…' : 'Save'}
-                      </button>
-                      <button type="button" className="shelf-back-btn" onClick={() => setCapEditor(null)}>
-                        Cancel
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className="shelf-back-btn"
-                      onClick={() => setCapEditor(Object.fromEntries(SECTIONS.map((sec) => [sec.num, String(sec.capacity)])))}
-                      title="Change how many copies each section holds (applies to every closet and row)"
-                    >
-                      Edit capacities
-                    </button>
-                  ))}
               </div>
               <div className="cabinet-map-body">
                 {cabinetRows.map((r) => (

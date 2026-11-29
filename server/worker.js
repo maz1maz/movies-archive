@@ -328,27 +328,16 @@ async function handleFetch(request, env, ctx) {
       }
     }
 
-    // ---- ظرفیت بخش‌ها (S1/S2/S3)، قابل تنظیم از Browse by Location؛ تو KV
-    // نگه داشته می‌شه. پیش‌فرض و سقف هر بخش ۶۵ نسخه‌ست ----
-    const SECTION_CAPACITY_KEY = 'settings:section-capacities:v1'
-    const DEFAULT_SECTION_CAPACITY = 65
-    const MAX_SECTION_CAPACITY = 65
-    let sectionCapacitiesCache = null
-    const getSectionCapacities = async () => {
-      if (sectionCapacitiesCache) return sectionCapacitiesCache
-      let stored = null
-      try {
-        if (env.BACKUPS) stored = await env.BACKUPS.get(SECTION_CAPACITY_KEY, 'json')
-      } catch {}
-      const caps = { 1: DEFAULT_SECTION_CAPACITY, 2: DEFAULT_SECTION_CAPACITY, 3: DEFAULT_SECTION_CAPACITY }
-      for (const k of Object.keys(caps)) {
-        const v = Number(stored?.[k])
-        if (Number.isFinite(v) && v > 0) caps[k] = Math.min(MAX_SECTION_CAPACITY, Math.floor(v))
-      }
-      sectionCapacitiesCache = caps
-      return caps
+    // ---- ظرفیت بخش‌ها: طبق کمدهای فیزیکی (مثل src/utils/sectionCapacity.js) ----
+    //   C1–C4: S1 ۵۵ · S2/S3 هر کدام ۳۵ | C5–C6: S1 ۵۵ · S2 ۴۵ | C7–C8: S1 ۴۰ · S2 ۳۰
+    // (S3 فقط تو C1–C4 هست.) قبلاً یه عدد برای همه‌ی کمدها تو KV بود (حداکثر ۶۵).
+    const capacityFor = async (closet, shelf) => {
+      const c = Number(closet) || 1
+      const s = String(shelf)
+      if (c <= 4) return s === '1' ? 55 : 35
+      if (c <= 6) return s === '1' ? 55 : s === '2' ? 45 : 0
+      return s === '1' ? 40 : s === '2' ? 30 : 0
     }
-    const capacityFor = async (shelf) => (await getSectionCapacities())[String(shelf)] || DEFAULT_SECTION_CAPACITY
 
     // ---- API usage counter (برای هشدار نزدیک شدن به quota روزانه‌ی OMDb) ----
     const bumpApiUsage = async (service) => {
@@ -1268,7 +1257,7 @@ async function handleFetch(request, env, ctx) {
             .first()
           const existingCopies = Number(resCap?.total || 0)
           const newCopies = Number(film.copies || 1)
-          const cap = await capacityFor(film.shelf)
+          const cap = await capacityFor(film.closet, film.shelf)
           if (existingCopies + newCopies > cap) {
             return json(
               {
@@ -1327,7 +1316,7 @@ async function handleFetch(request, env, ctx) {
             .first()
           const existingCopies = Number(resCap?.total || 0)
           const newCopies = Number(updated.copies || 1)
-          const cap = await capacityFor(updated.shelf)
+          const cap = await capacityFor(updated.closet, updated.shelf)
           if (existingCopies + newCopies > cap) {
             return json(
               {
@@ -1399,26 +1388,9 @@ async function handleFetch(request, env, ctx) {
         return json({ reset: updated?.meta?.changes ?? physical.length, physicalCount: physical.length, hadLocation }, 200, corsHeaders)
       }
 
-      // ---- GET/PUT /api/settings/section-capacities ({"1":60,"2":60,"3":60}) ----
+      // ---- GET /api/settings/section-capacities — ظرفیت‌ها حالا ثابتِ هر کمدن (قابل‌تنظیم نیستن) ----
       if (pathname === '/api/settings/section-capacities') {
-        if (method === 'GET') return json(await getSectionCapacities(), 200, corsHeaders)
-        if (method === 'PUT') {
-          const denied = requireEditAccess()
-          if (denied) return denied
-          if (!env.BACKUPS) return json({ error: 'Settings storage is not configured' }, 500, corsHeaders)
-          const body = await request.json().catch(() => ({}))
-          const next = {}
-          for (const k of ['1', '2', '3']) {
-            const v = Math.floor(Number(body?.[k]))
-            if (!Number.isFinite(v) || v < 1 || v > MAX_SECTION_CAPACITY) {
-              return json({ error: `Section ${k} capacity must be a number from 1 to ${MAX_SECTION_CAPACITY}` }, 400, corsHeaders)
-            }
-            next[k] = v
-          }
-          await env.BACKUPS.put(SECTION_CAPACITY_KEY, JSON.stringify(next))
-          sectionCapacitiesCache = next
-          return json(next, 200, corsHeaders)
-        }
+        return json({ 1: 55, 2: 35, 3: 35 }, 200, corsHeaders)
       }
 
       // ---- POST /api/films/bulk-unassign (خالی کردن یه بخش یا یه ردیف کامل —
@@ -1458,7 +1430,7 @@ async function handleFetch(request, env, ctx) {
           .bind(...ids)
           .first()
         const movingCopies = Number(movingRes?.total || 0)
-        const cap = await capacityFor(shelf)
+        const cap = await capacityFor(closet, shelf)
         if (existingCopies + movingCopies > cap) {
           return json(
             {
@@ -3389,8 +3361,10 @@ async function handleFetch(request, env, ctx) {
         if (!startTitle) return json({ error: 'startTitle is required' }, 400, corsHeaders)
         if (!Number.isFinite(count) || count < 1) return json({ error: 'count must be a positive number' }, 400, corsHeaders)
 
-        const sortKey = (t) => (t || '').replace(/^the\s+/i, '').toLowerCase()
-        const byTitle = (a, b) => sortKey(a.title).localeCompare(sortKey(b.title), undefined, { numeric: true })
+        // همون کلید/ترتیب سمت مرورگر (src/utils/shelfOrder.js): بدون accent و «The»، مقایسه‌ی کاراکتری
+        const sortKey = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^the\s+/, '')
+        const cmpKey = (x, y) => (x < y ? -1 : x > y ? 1 : 0)
+        const byTitle = (a, b) => cmpKey(sortKey(a.title), sortKey(b.title))
 
         const { results: unassigned } = await db
           .prepare(
@@ -3407,7 +3381,7 @@ async function handleFetch(request, env, ctx) {
             ? unassigned.length
               ? 0
               : -1
-            : unassigned.findIndex((f) => sortKey(f.title).localeCompare(sortKey(startTitle), undefined, { numeric: true }) >= 0)
+            : unassigned.findIndex((f) => cmpKey(sortKey(f.title), sortKey(startTitle)) >= 0)
         if (startIdx === -1) {
           return json({ error: `No unassigned film found alphabetically at or after "${startTitle}"` }, 404, corsHeaders)
         }
@@ -3420,7 +3394,7 @@ async function handleFetch(request, env, ctx) {
           .bind(closet, row, shelf)
           .first()
         const existingCopies = Number(capRes?.total || 0)
-        const capacity = await capacityFor(shelf)
+        const capacity = await capacityFor(closet, shelf)
         const free = Math.max(0, capacity - existingCopies)
         const slots = Math.min(count, free)
         if (!slots) {
