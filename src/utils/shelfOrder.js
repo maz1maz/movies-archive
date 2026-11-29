@@ -1,12 +1,20 @@
 // ترتیب جلدها تو یه بخش قفسه — هم نمای Shelves و هم برچسب موقعیت تو صفحه‌ی فیلم
 // از همین استفاده می‌کنن تا شماره‌ی جایگاه همیشه یکی باشه.
 export function sortKey(title) {
+  // بدون accent، حروف کوچک، بدون «The» اول عنوان — همون کلید طرح چیدمان (PDFها)
   return String(title || '')
-    .replace(/^the\s+/i, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
+    .replace(/^the\s+/, '')
 }
-// ترتیب طبیعی: «Film 2» قبل از «Film 10»
-export const compareTitles = (a, b) => sortKey(a.title).localeCompare(sortKey(b.title), undefined, { numeric: true })
+// ترتیب کاراکتر‌به‌کاراکتر (مثل طرح چیدمان): علامت‌ها ($ ' ...) قبل از عددها، عددها قبل از حروف؛
+// «10 Cloverfield» قبل از «2 Days» (عدد رقم‌به‌رقم، نه عددی) — دقیقاً مثل PDF لیست حروف.
+export const compareTitles = (a, b) => {
+  const x = sortKey(a.title)
+  const y = sortKey(b.title)
+  return x < y ? -1 : x > y ? 1 : 0
+}
 
 // شماره‌ی جایگاه (از ۱) یه فیلم تو بخشش: {start, end} (با چند نسخه، بازه) یا null
 export function shelfSlotOf(films, film) {
