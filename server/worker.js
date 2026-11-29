@@ -1111,6 +1111,22 @@ async function handleFetch(request, env, ctx) {
         return json(films, 200, headers)
       }
 
+      // ---- GET /api/films/wikidata-list ----
+      // تب Themes داشبورد فقط فیلم‌های دارای داده‌ی Wikidata رو لازم داره. قبلاً از
+      // فچ کل آرشیو (۱۸ هزار ردیف، دهه‌ها مگابایت) می‌ساخت و روی گوشی خالی (۰) می‌موند
+      // وقتی اون فچ با خطای حافظه می‌شکست. این‌جا فقط ستون‌های لازم برای کارت پوستر.
+      if (method === 'GET' && pathname === '/api/films/wikidata-list') {
+        const rows = await db
+          .prepare(
+            `SELECT id, title, year, poster, imdbId, mediaType, itemType, rating, genre, criterion,
+                    copies, closet, row, shelf, wikidata
+             FROM films
+             WHERE wikidata IS NOT NULL AND wikidata != '{}'`
+          )
+          .all()
+        return json((rows.results || []).map(parseFilmRow), 200, corsHeaders)
+      }
+
       // ---- GET /api/films/counts ----
       // فقط شمارش هر دسته (فیزیکی/دیجیتال، فیلم/سریال) — برای صفحه‌ی اصلی
       // (کارت‌های Blu-ray Movies, Digital Series, ...). قبلاً این عددها از
