@@ -15,3 +15,7 @@ export function sectionCapacity(closet, shelf) {
   if (c <= 6) return s === '1' ? 55 : s === '2' ? 45 : 0
   return s === '1' ? 40 : s === '2' ? 30 : 0
 }
+
+// فعلاً محدودیت ظرفیت خاموشه (جابه‌جایی/ذخیره بلاک نمی‌شه؛ فقط عدد ظرفیت نشون داده می‌شه).
+// برای روشن‌کردن دوباره true کن (و ENFORCE_SECTION_CAPACITY تو server/worker.js).
+export const ENFORCE_SECTION_CAPACITY = false

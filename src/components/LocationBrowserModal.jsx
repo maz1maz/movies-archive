@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { sortKey, compareTitles } from '../utils/shelfOrder.js'
-import { sectionCapacity, sectionNumsFor } from '../utils/sectionCapacity.js'
+import { sectionCapacity, sectionNumsFor, ENFORCE_SECTION_CAPACITY } from '../utils/sectionCapacity.js'
 import { IconClose, IconPin, IconFilm, IconBookshelf, IconPrinter, IconDownload, IconArchive } from './icons.jsx'
 import { getSpineColor, getEditionBadge, getStudioBadgeText } from '../utils/shelfDisplay.js'
 import { proxyImg } from '../utils/proxyImg.js'
@@ -219,12 +219,13 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
   }, [shelf, SECTIONS])
 
   const wouldExceedCapacity = Boolean(
+    ENFORCE_SECTION_CAPACITY &&
     hasTarget && currentTargetCopies + selectedCopiesCount > targetCapacity
   )
 
   const moveSelected = async () => {
     if (!hasTarget || !selectedCount || moving) return
-    if (currentTargetCopies + selectedCopiesCount > targetCapacity) {
+    if (ENFORCE_SECTION_CAPACITY && currentTargetCopies + selectedCopiesCount > targetCapacity) {
       alert(
         `Cannot exceed section capacity of ${targetCapacity} copies. Currently ${currentTargetCopies}/${targetCapacity} copies in C${closet}R${row}S${shelf}, and you selected ${selectedCopiesCount} copies (${Math.max(
           0,

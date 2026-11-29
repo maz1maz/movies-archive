@@ -331,7 +331,11 @@ async function handleFetch(request, env, ctx) {
     // ---- ظرفیت بخش‌ها: طبق کمدهای فیزیکی (مثل src/utils/sectionCapacity.js) ----
     //   C1–C4: S1 ۵۵ · S2/S3 هر کدام ۳۵ | C5–C6: S1 ۵۵ · S2 ۴۵ | C7–C8: S1 ۴۰ · S2 ۳۰
     // (S3 فقط تو C1–C4 هست.) قبلاً یه عدد برای همه‌ی کمدها تو KV بود (حداکثر ۶۵).
+    // فعلاً محدودیت ظرفیت خاموشه (موقع چیدن قفسه‌ها بخش‌ها عمداً کمی پُر می‌شن و فیلم تازه نباید
+    // بلاک بشه). برای روشن‌کردن دوباره: true. جدول ظرفیت‌ها برای نمایش تو اپ می‌مونه.
+    const ENFORCE_SECTION_CAPACITY = false
     const capacityFor = async (closet, shelf) => {
+      if (!ENFORCE_SECTION_CAPACITY) return Number.MAX_SAFE_INTEGER
       const c = Number(closet) || 1
       const s = String(shelf)
       if (c <= 4) return s === '1' ? 55 : 35
