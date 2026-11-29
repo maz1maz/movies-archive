@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
+import { sortArchiveByTitle } from './utils/archiveSort.js'
 import Header from './components/Header.jsx'
 import FilmGrid from './components/FilmGrid.jsx'
 import FilmList from './components/FilmList.jsx'
@@ -70,6 +71,7 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [searchIn, setSearchIn] = useState('') // '' = عنوان (پیش‌فرض)، 'people' = بازیگر/کارگردان/تهیه‌کننده
   const [genre, setGenre] = useState('')
+  const [subject, setSubject] = useState('')
   const [loanedOnly, setLoanedOnly] = useState(false)
   const [criterionOnly, setCriterionOnly] = useState(false)
   const [watched, setWatched] = useState('')
@@ -81,12 +83,13 @@ export default function App() {
   const [page, setPage] = useState(1)
 
   const filtersActive = Boolean(
-    query.trim() || searchIn || genre || decade || drive || alpha || watched || minRating || loanedOnly || criterionOnly
+    query.trim() || searchIn || genre || subject || decade || drive || alpha || watched || minRating || loanedOnly || criterionOnly
   )
   const resetFilters = () => {
     setQuery('')
     setSearchIn('')
     setGenre('')
+    setSubject('')
     setDecade('')
     setDrive('')
     setAlpha('')
@@ -119,6 +122,7 @@ export default function App() {
   const changeSection = (next) => {
     setQuery('')
     setGenre('')
+    setSubject('')
     setDecade('')
     setDrive('')
     setAlpha('')
@@ -295,6 +299,7 @@ export default function App() {
     if (query.trim()) params.set('q', query.trim())
     if (searchIn) params.set('searchIn', searchIn)
     if (genre) params.set('genre', genre)
+    if (subject) params.set('theme', subject)
     if (loanedOnly) params.set('loaned', '1')
     if (criterionOnly) params.set('criterion', '1')
     if (watched) params.set('watched', watched)
@@ -349,7 +354,7 @@ export default function App() {
   useEffect(() => {
     setPage(1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, searchIn, genre, loanedOnly, criterionOnly, watched, minRating, decade, drive, sort, alpha, section])
+  }, [query, searchIn, genre, subject, loanedOnly, criterionOnly, watched, minRating, decade, drive, sort, alpha, section])
 
   // section/page قبلاً اینجا نبودن — یعنی عوض‌کردن بخش (Digital Movies و
   // غیره) اصلاً دوباره fetch نمی‌کرد، و صفحه‌بندی هم کاملاً سمت مرورگر (روی
@@ -363,7 +368,7 @@ export default function App() {
     const t = setTimeout(loadFilms, searching ? 700 : 250)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, searchIn, genre, loanedOnly, criterionOnly, watched, minRating, decade, drive, sort, alpha, section, page])
+  }, [query, searchIn, genre, subject, loanedOnly, criterionOnly, watched, minRating, decade, drive, sort, alpha, section, page])
 
   useEffect(() => {
     fetch('/api/genres')
@@ -398,9 +403,9 @@ export default function App() {
   // قفسه‌ها فقط فیلم‌های فیزیکی لازم دارن (~۷ هزار ردیف). فچ کل آرشیو (۱۸ هزار+، ~۴۰ مگ)
   // گاهی روی Worker با exceededMemory می‌ترکه و قفسه خالی می‌شد؛ این لیست سبک‌تره.
   const loadPhysicalFilms = () => {
-    return fetch('/api/films?mediaType=physical')
+    return fetch('/api/films?mediaType=physical&order=none')
       .then((r) => r.json())
-      .then((data) => { if (Array.isArray(data)) setPhysicalFilms(data) })
+      .then((data) => { if (Array.isArray(data)) setPhysicalFilms(sortArchiveByTitle(data)) })
       .catch(() => {})
   }
   useEffect(() => {
@@ -409,12 +414,13 @@ export default function App() {
 
   const loadAllFilmsUnfiltered = () => {
     loadPhysicalFilms()
-    return fetch('/api/films')
+    // order=none: سرور مرتب نمی‌کنه (نصف ردیف‌های خوانده‌شده‌ی D1)، اینجا مرتب می‌شه
+    return fetch('/api/films?order=none')
       .then((r) => r.json())
       .then((data) => {
         // همون مشکل loadFilms: اگه بجای آرایه، پاسخ خطا برگرده (مثلاً زیر بار
         // یه ایمپورت بزرگ)، نباید کل شمارش/آمار آرشیو صفر بشه.
-        if (Array.isArray(data)) setAllFilmsUnfiltered(data)
+        if (Array.isArray(data)) setAllFilmsUnfiltered(sortArchiveByTitle(data))
       })
       .catch(() => {})
   }
@@ -509,7 +515,7 @@ export default function App() {
       // نهایی هم فیلم‌های جدید و هم مجموع فعلی آرشیو رو نشون بده
       let total = null
       try {
-        const allRes = await fetch('/api/films')
+        const allRes = await fetch('/api/films?order=none') // فقط تعداد لازمه
         const all = await allRes.json()
         if (Array.isArray(all)) total = all.length
       } catch {
@@ -525,6 +531,7 @@ export default function App() {
       )
       setQuery('')
       setGenre('')
+    setSubject('')
       setDecade('')
       setAlpha('')
       loadFilms()
@@ -1343,6 +1350,8 @@ export default function App() {
         setSearchIn={setSearchIn}
         genre={genre}
         setGenre={setGenre}
+        subject={subject}
+        setSubject={setSubject}
         loanedOnly={loanedOnly}
         setLoanedOnly={setLoanedOnly}
         criterionOnly={criterionOnly}
@@ -1485,7 +1494,7 @@ export default function App() {
         {pageCount > 1 && !loading && (
           <div className="pagination">
             <button type="button" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>← Previous</button>
-            <span>Page {page} of {pageCount}</span>
+            <span>Page <strong className="pagination-current">{page}</strong> of {pageCount}</span>
             <button type="button" disabled={page === pageCount} onClick={() => setPage((p) => p + 1)}>Next →</button>
           </div>
         )}
@@ -1625,6 +1634,23 @@ export default function App() {
         />
       )}
         </>
+      )}
+
+      {/* داشبورد، Year in Film، Gallery و Cinema News فرم ویرایش خودشون رو
+          نداشتن؛ دکمه‌ی Edit کارت فیلم اونجا کاری نمی‌کرد و فرم بعداً تو صفحه‌ی
+          کارت‌ها باز می‌شد. */}
+      {editing && ['dashboard', 'year-in-film', 'movements', 'gallery', 'cinema-news', 'special-collections'].includes(section) && (
+        <EditModal
+          film={editing}
+          onClose={() => setEditing(null)}
+          existingFilms={allFilmsUnfiltered}
+          onSave={(patch) => handleSaveFilm(editing.id, patch)}
+          onAutofill={() => handleAutofillFilm(editing.id)}
+          onDelete={handleDeleteFilm}
+        />
+      )}
+      {loanFilm && ['dashboard', 'year-in-film', 'movements', 'gallery', 'cinema-news', 'special-collections'].includes(section) && (
+        <LoanModal film={loanFilm} onClose={() => setLoanFilm(null)} onSaveLoan={(id, patch) => handleSaveFilm(id, patch)} />
       )}
 
       {showLocationBrowser && (

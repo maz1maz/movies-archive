@@ -22,6 +22,12 @@ export function parseFilmRow(row) {
   } else if (!film.reviews) {
     film.reviews = []
   }
+  if (typeof film.shootingCoords === 'string' && film.shootingCoords) {
+    try { film.shootingCoords = JSON.parse(film.shootingCoords) } catch { film.shootingCoords = [] }
+  }
+  if (typeof film.wikidata === 'string' && film.wikidata) {
+    try { film.wikidata = JSON.parse(film.wikidata) } catch { film.wikidata = {} }
+  }
   if (film.watched != null) film.watched = Boolean(film.watched)
   if (film.watchlisted != null) film.watchlisted = Boolean(film.watchlisted)
   if (film.criterion != null) film.criterion = Boolean(film.criterion)
@@ -309,6 +315,225 @@ export async function resolveShootingLocation(db, env, film) {
   } catch {
     return null
   }
+}
+
+// مختصات لوکیشن‌های فیلم‌برداری از Wikidata (P915 → P625) برای نقشه.
+// shootingCoords=NULL یعنی چک‌نشده، '[]' یعنی چک‌شده بدون مختصات.
+// متن لوکیشن (shootingLocation) هم همین‌جا پر می‌شه اگه خالی بود.
+export async function resolveShootingCoords(db, film) {
+  // فقط شناسه‌ی معتبر؛ مقدار خام مستقیم توی متن کوئری SPARQL می‌ره
+  if (!/^tt\d+$/.test(film.imdbId || '')) return null
+  try {
+    const headers = {
+      'User-Agent': 'CinefilmArchive/1.0 (https://github.com/maz1maz/movies-archive; personal, single-user film archive app)',
+      accept: 'application/sparql-results+json',
+    }
+    const sparql = `SELECT ?locationLabel ?coord WHERE {
+      ?film wdt:P345 "${film.imdbId}".
+      ?film wdt:P915 ?location.
+      OPTIONAL { ?location wdt:P625 ?coord. }
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+    } LIMIT 30`
+    const res = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(sparql)}`, { headers })
+    if (!res.ok) return null
+    const rows = (await res.json())?.results?.bindings || []
+
+    const seen = new Set()
+    const coords = []
+    const labels = []
+    for (const r of rows) {
+      const label = r.locationLabel?.value
+      if (label && !labels.includes(label)) labels.push(label)
+      const m = /Point\(([-\d.]+) ([-\d.]+)\)/.exec(r.coord?.value || '')
+      if (!label || !m || seen.has(label)) continue
+      seen.add(label)
+      coords.push({ label, lat: Number(m[2]), lon: Number(m[1]) })
+    }
+    const text = labels.slice(0, 5).join(', ')
+    await db
+      .prepare("UPDATE films SET shootingCoords = ?, shootingLocation = CASE WHEN shootingLocation IS NULL OR shootingLocation = '' THEN ? ELSE shootingLocation END WHERE id = ?")
+      .bind(JSON.stringify(coords), text, film.id)
+      .run()
+    return coords
+  } catch {
+    return null
+  }
+}
+
+// داده‌های اضافه از Wikidata برای یک فیلم (با imdbId). دو کوئری موازی:
+// ۱) آیتم‌ها: محل داستان، دوره، موضوع، نامزدی، رنگ
+// ۲) مقدارهای تکی: عنوان/ویکی فارسی، گیشه/بودجه به دلار، شناسه‌های سایت‌های دیگه
+// خروجی در ستون wikidata ذخیره می‌شه؛ اگه Wikidata جواب نده null برمی‌گرده
+// و ستون NULL می‌مونه تا دفعه‌ی بعد دوباره امتحان بشه.
+const WD_ITEM_PROPS = { P840: 'setIn', P2408: 'periods', P921: 'subjects', P1411: 'nominations', P462: 'color' }
+const WD_USD = 'http://www.wikidata.org/entity/Q4917'
+const WD_WORLDWIDE = 'http://www.wikidata.org/entity/Q13780930'
+const WD_US = 'http://www.wikidata.org/entity/Q30'
+
+async function wikidataSparql(query) {
+  const res = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`, {
+    headers: {
+      'User-Agent': 'CinefilmArchive/1.0 (https://github.com/maz1maz/movies-archive; personal, single-user film archive app)',
+      accept: 'application/sparql-results+json',
+    },
+  })
+  if (!res.ok) throw new Error(`wikidata ${res.status}`)
+  return (await res.json())?.results?.bindings || []
+}
+
+// «https://fa.wikipedia.org/wiki/۱۲_مرد_خشمگین_(فیلم_۱۹۵۷)» → «۱۲ مرد خشمگین»
+export function faTitleFromWikiUrl(url) {
+  if (!url || !url.includes('/wiki/')) return null
+  try {
+    const t = decodeURIComponent(url.split('/wiki/')[1]).replace(/_/g, ' ').replace(/\s*\([^)]*\)\s*$/, '').trim()
+    return t || null
+  } catch {
+    return null
+  }
+}
+
+export async function fetchWikidataExtras(imdbId) {
+  if (!/^tt\d+$/.test(imdbId || '')) return null
+  const itemsQuery = `SELECT ?prop ?vLabel ?coord WHERE {
+    ?f wdt:P345 "${imdbId}".
+    VALUES ?prop { ${Object.keys(WD_ITEM_PROPS).map((p) => `wdt:${p}`).join(' ')} }
+    ?f ?prop ?v.
+    OPTIONAL { ?v wdt:P625 ?coord. }
+    SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+  } LIMIT 200`
+  const scalarQuery = `SELECT ?faTitle ?faWiki ?box ?boxUnit ?boxPlace ?budget ?budgetUnit ?mubi ?rt ?mc WHERE {
+    ?f wdt:P345 "${imdbId}".
+    OPTIONAL { ?f rdfs:label ?faTitle FILTER(lang(?faTitle) = "fa") }
+    OPTIONAL { ?faWiki schema:about ?f; schema:isPartOf <https://fa.wikipedia.org/> }
+    OPTIONAL { ?f p:P2142 ?boxSt. ?boxSt psv:P2142 [ wikibase:quantityAmount ?box; wikibase:quantityUnit ?boxUnit ]. OPTIONAL { ?boxSt pq:P3005 ?boxPlace } }
+    OPTIONAL { ?f p:P2130/psv:P2130 [ wikibase:quantityAmount ?budget; wikibase:quantityUnit ?budgetUnit ] }
+    OPTIONAL { ?f wdt:P7299 ?mubi }
+    OPTIONAL { ?f wdt:P1258 ?rt }
+    OPTIONAL { ?f wdt:P1712 ?mc }
+  } LIMIT 100`
+
+  let items, scalars
+  try {
+    ;[items, scalars] = await Promise.all([wikidataSparql(itemsQuery), wikidataSparql(scalarQuery)])
+  } catch {
+    return null
+  }
+
+  const out = {}
+  for (const r of items) {
+    const key = WD_ITEM_PROPS[(r.prop?.value || '').split('/').pop()]
+    const label = r.vLabel?.value
+    // آیتمی که برچسب انگلیسی نداره، Q-id خام برمی‌گرده؛ به کار کاربر نمیاد.
+    if (!key || !label || /^Q\d+$/.test(label)) continue
+    if (key === 'setIn') {
+      out.setIn = out.setIn || []
+      if (out.setIn.some((x) => x.label === label)) continue
+      const m = /Point\(([-\d.]+) ([-\d.]+)\)/.exec(r.coord?.value || '')
+      out.setIn.push(m ? { label, lat: Number(m[2]), lon: Number(m[1]) } : { label })
+    } else if (key === 'color') {
+      out.color = out.color || label
+    } else {
+      out[key] = out[key] || []
+      if (!out[key].includes(label)) out[key].push(label)
+    }
+  }
+
+  // چند ردیف به‌خاطر ضرب OPTIONALها؛ برای گیشه/بودجه بزرگ‌ترین مقدار دلاری.
+  // place: فقط ردیف‌هایی که قید «معتبر در» (P3005) شون این مکانه.
+  const maxUsd = (rows, val, unit, place) => {
+    let best = null
+    for (const r of rows) {
+      if (r[unit]?.value !== WD_USD) continue
+      if (place && r.boxPlace?.value !== place) continue
+      const n = Number(r[val]?.value)
+      if (Number.isFinite(n) && n > 0 && (best == null || n > best)) best = n
+    }
+    return best
+  }
+  const first = (k) => scalars.find((r) => r[k]?.value)?.[k]?.value
+  const boxOffice = maxUsd(scalars, 'box', 'boxUnit')
+  const budget = maxUsd(scalars, 'budget', 'budgetUnit')
+  if (boxOffice) out.boxOffice = boxOffice
+  // گیشه‌ی جهانی و آمریکا جدا؛ boxOffice بالا بزرگ‌ترین عدده و ممکنه هر کدوم باشه
+  const boxWorld = maxUsd(scalars, 'box', 'boxUnit', WD_WORLDWIDE)
+  const boxUS = maxUsd(scalars, 'box', 'boxUnit', WD_US)
+  if (boxWorld) out.boxOfficeWorld = boxWorld
+  if (boxUS) out.boxOfficeUS = boxUS
+  if (budget) out.budget = budget
+  // برچسب فارسی Wikidata نیم‌فاصله (ZWNJ) نداره («بچههای آسمان»)؛ عنوان مقاله‌ی
+  // ویکی‌پدیای فارسی درسته («بچه‌های آسمان»)، پس اول از اون استفاده می‌کنیم.
+  const faTitle = faTitleFromWikiUrl(first('faWiki')) || first('faTitle')
+  if (faTitle) out.faTitle = faTitle
+  if (first('faWiki')) out.faWiki = first('faWiki')
+  const links = {}
+  if (first('mubi')) links.mubi = `https://mubi.com/films/${first('mubi')}`
+  if (first('rt')) links.rottenTomatoes = `https://www.rottentomatoes.com/${first('rt')}`
+  if (first('mc')) links.metacritic = `https://www.metacritic.com/${first('mc')}`
+  if (Object.keys(links).length) out.links = links
+  return out
+}
+
+// اطلاعات یه مکان روی نقشه (کارت مکان): عکس، توضیح، نوع، کشور، جمعیت، ویکی‌پدیا.
+// مکان با اسم انگلیسی + مختصات P625 خودش پیدا می‌شه (مختصات ذخیره‌شده‌ی ما از
+// همون آیتم اومده، پس شعاع ۲ کیلومتر کافیه و با هم‌نام‌های دیگه قاطی نمی‌شه).
+export async function fetchPlaceInfo(label, lat, lon) {
+  const clean = String(label || '').slice(0, 200)
+  if (!clean || !Number.isFinite(lat) || !Number.isFinite(lon)) return null
+  const lit = clean.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+  // اگه چند آیتم هم‌نام همون‌جا باشن (مثلاً «New York City» شهر و یه ضرابخونه)،
+  // اونی که بیشترین لینک ویکی‌پدیا داره انتخاب می‌شه
+  const query = `SELECT ?item ?desc ?faLabel ?faDesc ?image ?typeLabel ?countryLabel ?pop ?enwiki ?fawiki WHERE {
+    {
+      SELECT ?item WHERE {
+        SERVICE wikibase:around {
+          ?item wdt:P625 ?loc.
+          bd:serviceParam wikibase:center "Point(${lon} ${lat})"^^geo:wktLiteral; wikibase:radius "2".
+        }
+        ?item rdfs:label "${lit}"@en; wikibase:sitelinks ?links.
+      } ORDER BY DESC(?links) LIMIT 1
+    }
+    OPTIONAL { ?item schema:description ?desc FILTER(lang(?desc) = "en") }
+    OPTIONAL { ?item rdfs:label ?faLabel FILTER(lang(?faLabel) = "fa") }
+    OPTIONAL { ?item schema:description ?faDesc FILTER(lang(?faDesc) = "fa") }
+    OPTIONAL { ?item wdt:P18 ?image }
+    OPTIONAL { ?item wdt:P31 ?type }
+    OPTIONAL { ?item wdt:P17 ?country }
+    OPTIONAL { ?item wdt:P1082 ?pop }
+    OPTIONAL { ?enwiki schema:about ?item; schema:isPartOf <https://en.wikipedia.org/> }
+    OPTIONAL { ?fawiki schema:about ?item; schema:isPartOf <https://fa.wikipedia.org/> }
+    SERVICE wikibase:label { bd:serviceParam wikibase:language "en". ?type rdfs:label ?typeLabel. ?country rdfs:label ?countryLabel. }
+  } LIMIT 40`
+  let rows
+  try {
+    rows = await wikidataSparql(query)
+  } catch {
+    return null
+  }
+  if (!rows.length) return {}
+  const first = (k) => rows.find((r) => r[k]?.value)?.[k]?.value
+  const out = { wikidataUrl: first('item') }
+  if (first('desc')) out.description = first('desc')
+  if (first('faDesc')) out.faDescription = first('faDesc')
+  const fawiki = first('fawiki')
+  // عنوان مقاله‌ی ویکی‌پدیای فارسی نیم‌فاصله‌ی درست داره، برچسب Wikidata نه
+  const faLabel = faTitleFromWikiUrl(fawiki) || first('faLabel')
+  if (faLabel) out.faLabel = faLabel
+  if (first('image')) out.image = `${first('image').replace(/^http:/, 'https:')}?width=480`
+  const types = [...new Set(rows.map((r) => r.typeLabel?.value).filter((t) => t && !/^Q\d+$/.test(t)))].slice(0, 2)
+  if (types.length) out.types = types
+  if (first('countryLabel') && !/^Q\d+$/.test(first('countryLabel'))) out.country = first('countryLabel')
+  const pops = rows.map((r) => Number(r.pop?.value)).filter((n) => n > 0)
+  if (pops.length) out.population = Math.max(...pops)
+  if (first('enwiki')) out.enwiki = first('enwiki')
+  if (fawiki) out.fawiki = fawiki
+  return out
+}
+
+export async function resolveWikidataExtras(db, film) {
+  const data = await fetchWikidataExtras(film.imdbId)
+  if (!data) return null
+  await db.prepare('UPDATE films SET wikidata = ? WHERE id = ?').bind(JSON.stringify(data), film.id).run()
+  return data
 }
 
 // جدول تشخیص جشنواره از روی متن اسم جایزه (Wikidata P166) — فقط ۵ جشنواره‌ی
@@ -732,6 +957,11 @@ export const SHARED_METADATA_FIELDS = [
   'originalTitle', 'director', 'producer', 'cast', 'genre', 'rating',
   'runtime', 'country', 'synopsis', 'poster', 'studio', 'rated',
   'imdbId', 'imdbVotes', 'letterboxdRating', 'letterboxdVotes',
+  // جزئیات TMDB/OMDb هم مال خود فیلمن نه فرمت؛ قبلاً نبودن و نسخه‌ی بلوری و دیجیتال
+  // یه فیلم جزئیات متفاوت (یکی کامل، یکی خالی) داشتن
+  'originalLanguage', 'tagline', 'budget', 'revenue', 'boxOffice', 'releaseDate',
+  'productionCompanies', 'productionCountries', 'spokenLanguages', 'homepage', 'status',
+  'rottenTomatoes', 'metascore',
 ]
 
 
@@ -753,7 +983,8 @@ export async function syncSharedMetadataToSibling(db, film) {
   let changed = false
   for (const key of SHARED_METADATA_FIELDS) {
     const incoming = film[key]
-    const isIncomingEmpty = incoming == null || (Array.isArray(incoming) ? incoming.length === 0 : String(incoming).trim() === '')
+    // ۰ (مثلاً budget: 0 از TMDB یعنی «نامعلوم») هم خالی حساب می‌شه تا عدد واقعی نسخه‌ی دیگه رو پاک نکنه
+    const isIncomingEmpty = incoming == null || incoming === 0 || (Array.isArray(incoming) ? incoming.length === 0 : String(incoming).trim() === '')
     if (isIncomingEmpty) continue
     const current = siblingParsed[key]
     const same = Array.isArray(incoming) && Array.isArray(current)
@@ -787,7 +1018,9 @@ export async function backfillImdbIds(db, env, limit = 20) {
   if (!env.TMDB_API_KEY) return { processed: 0, matched: 0 }
   const rows = await db
     .prepare(
-      `SELECT id, title, year, itemType FROM films
+      // INDEXED BY: ایندکس جزئی migration 0013 (فقط فیلم‌های بی‌imdbId)؛ بدونش
+      // کل جدول خونده می‌شد
+      `SELECT id, title, year, itemType FROM films INDEXED BY idx_films_imdb_missing
        WHERE (imdbId IS NULL OR imdbId = '') AND year IS NOT NULL AND title IS NOT NULL
          AND NOT EXISTS (SELECT 1 FROM cinema_news_cache c WHERE c.key = 'imdbfill:' || films.id)
        LIMIT ?`
@@ -924,23 +1157,75 @@ export async function fetchTmdbPersonPhoto(db, env, name) {
 }
 
 // بک‌فیلِ پس‌زمینه‌ی بازیگرها: فیلم‌هایی که ≤۳ بازیگر دارن و هنوز امتحان نشدن.
+// پیدا کردن فیلم‌های «هنوز انجام‌نشده» برای jobهای پس‌زمینه، با مکان‌نما (cursor).
+// قبلاً هر اجرا با NOT EXISTS کل جدول رو اسکن می‌کرد (~۳۳ هزار ردیف خواندن D1
+// برای پیدا کردن ۲۰ فیلم). حالا از آخرین id قبلی جلو می‌ره، پنجره‌پنجره (۵۰۰ تایی،
+// روی ایندکس کلید اصلی)، و فقط تا وقتی limit تا پیدا بشه یا maxScan ردیف دیده بشه.
+// به آخر جدول که رسید از اول شروع می‌کنه (wrapped) تا فیلم‌های تازه هم دیده بشن.
+//   where: شرط اضافه روی ستون‌های films (اختیاری)
+//   marker: پیشوند کلید cinema_news_cache که یعنی «این فیلم انجام شده»
+export async function findPendingByCursor(db, { job, columns, where = '1=1', marker, limit, maxScan = 4000 }) {
+  const curKey = `croncursor:${job}`
+  const cur = await db.prepare('SELECT data FROM cinema_news_cache WHERE key = ?').bind(curKey).first().catch(() => null)
+  let after = cur?.data || ''
+  const found = []
+  let scanned = 0
+  let wrapped = false
+  while (found.length < limit && scanned < maxScan) {
+    const ids = (await db.prepare('SELECT id FROM films WHERE id > ? ORDER BY id LIMIT 500').bind(after).all()).results || []
+    if (!ids.length) {
+      wrapped = true
+      after = ''
+      break
+    }
+    const last = ids[ids.length - 1].id
+    scanned += ids.length
+    const rows = (await db.prepare(`SELECT ${columns} FROM films WHERE id > ? AND id <= ? AND (${where}) ORDER BY id`).bind(after, last).all()).results || []
+    const done = new Set()
+    // بدون marker: فقط مکان‌نما (هر ردیف یه بار در هر دور دیده می‌شه)
+    for (let i = 0; marker && i < rows.length; i += 90) {
+      const chunk = rows.slice(i, i + 90).map((r) => `${marker}${r.id}`)
+      const hit = (await db.prepare(`SELECT key FROM cinema_news_cache WHERE key IN (${chunk.map(() => '?').join(',')})`).bind(...chunk).all()).results || []
+      for (const h of hit) done.add(h.key)
+    }
+    for (const r of rows) if (!done.has(`${marker}${r.id}`)) found.push(r)
+    after = last
+    if (ids.length < 500) {
+      wrapped = true
+      after = ''
+      break
+    }
+  }
+  // اگه بیشتر از limit پیدا شد، مکان‌نما روی آخرین فیلمِ برداشته‌شده می‌مونه تا بقیه جا نیفتن
+  const picked = found.slice(0, limit)
+  if (found.length > limit) {
+    after = picked[picked.length - 1].id
+    // هنوز به آخر جدول نرسیدیم (بقیه‌ی این پنجره دفعه‌ی بعد)
+    wrapped = false
+  }
+  await db
+    .prepare("INSERT OR REPLACE INTO cinema_news_cache (key, data, fetchedAt) VALUES (?, ?, datetime('now'))")
+    .bind(curKey, after)
+    .run()
+    .catch(() => {})
+  return { rows: picked, scanned, wrapped }
+}
+
 export async function backfillFullCast(db, env, limit = 18) {
   if (!env.TMDB_API_KEY) return { skipped: 'no key' }
-  const { results } = await db
-    .prepare(
-      `SELECT id, title, year, imdbId, itemType, cast FROM films
-       WHERE (cast IS NULL OR cast = '' OR json_valid(cast) = 0 OR json_array_length(cast) <= 3)
-         AND NOT EXISTS (SELECT 1 FROM cinema_news_cache c WHERE c.key = 'castfill:' || films.id)
-       LIMIT ?`
-    )
-    .bind(limit)
-    .all()
+  const { rows: results, scanned, wrapped } = await findPendingByCursor(db, {
+    job: 'cast',
+    columns: 'id, title, year, imdbId, itemType, cast',
+    where: "cast IS NULL OR cast = '' OR json_valid(cast) = 0 OR json_array_length(cast) <= 3",
+    marker: 'castfill:',
+    limit,
+  })
   let filled = 0
   for (const row of results) {
     const got = await fetchFullCast(db, env, parseFilmRow(row)).catch(() => null)
     if (got) filled++
   }
-  return { tried: results.length, filled }
+  return { tried: results.length, filled, scanned, wrapped }
 }
 
 // عکس‌های صحنه/پشت‌صحنه (backdrops) از TMDB، کش ۹۰ روزه تو cinema_news_cache
@@ -1046,22 +1331,194 @@ export async function fetchFilmTags(db, env, film) {
   return tags
 }
 
+// امتیاز MUBI (میانگین از ۵ و تعداد رأی) از API عمومی MUBI، با لینک MUBI که Wikidata داده
+// (https://mubi.com/films/<id>). null یعنی جواب نیومد (دوباره امتحان می‌شه).
+export async function fetchMubiRating(mubiUrl) {
+  const id = String(mubiUrl || '').split('/films/')[1]?.split(/[/?#]/)[0]
+  if (!id || !/^[\w-]+$/.test(id)) return null
+  try {
+    const res = await fetch(`https://api.mubi.com/v3/films/${id}`, {
+      headers: { Client: 'web', 'Client-Country': 'US', Accept: 'application/json' },
+      signal: AbortSignal.timeout(8000),
+    })
+    if (res.status === 404) return { rating: null, votes: null }
+    if (!res.ok) return null
+    const d = await res.json()
+    const rating = typeof d.average_rating === 'number' && d.average_rating > 0 ? d.average_rating : null
+    return { rating, votes: typeof d.number_of_ratings === 'number' ? d.number_of_ratings : null }
+  } catch {
+    return null
+  }
+}
+
+// MUBI برای یه فیلم (اگه لینک داره و هنوز امتیاز نداره)؛ تو wikidata.mubiRating/mubiVotes
+// ذخیره می‌شه، با mubiCheckedAt تا هر فیلم حداکثر ماهی یه بار پرسیده بشه.
+export async function resolveMubiRating(db, film) {
+  let wd = film.wikidata
+  if (typeof wd === 'string') {
+    try { wd = JSON.parse(wd) } catch { wd = null }
+  }
+  if (!wd?.links?.mubi) return null
+  if (wd.mubiRating != null) return { rating: wd.mubiRating, votes: wd.mubiVotes ?? null }
+  if (wd.mubiCheckedAt && Date.now() - Date.parse(wd.mubiCheckedAt) < 30 * 86400000) return { rating: null, votes: null }
+  const r = await fetchMubiRating(wd.links.mubi)
+  if (!r) return { rating: null, votes: null }
+  await db
+    .prepare("UPDATE films SET wikidata = json_set(wikidata, '$.mubiRating', ?, '$.mubiVotes', ?, '$.mubiCheckedAt', ?) WHERE id = ? AND wikidata IS NOT NULL")
+    .bind(r.rating, r.votes, new Date().toISOString(), film.id)
+    .run()
+  // fetched: تازه از MUBI گرفته و ذخیره شد (برای پاک کردن کش لیست فیلم‌ها)
+  return { ...r, fetched: true }
+}
+
+// Tomatometer از خود صفحه‌ی Rotten Tomatoes (وقتی OMDb نداره، مثل خیلی از فیلم‌های
+// غیرآمریکایی). عدد تو JSON صفحه‌ست: "criticsScore":{...,"scorePercent":"74%",...}.
+// '' یعنی صفحه هست ولی نقدی نداره؛ null یعنی جواب نیومد.
+export async function fetchRtScore(rtUrl) {
+  if (!/^https:\/\/www\.rottentomatoes\.com\/m\/[\w-]+$/.test(String(rtUrl || ''))) return null
+  try {
+    const res = await fetch(rtUrl, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CinefilmArchive/1.0)' }, signal: AbortSignal.timeout(10000) })
+    if (res.status === 404) return ''
+    if (!res.ok) return null
+    const html = await res.text()
+    const m = /"criticsScore":\{[^}]*?"scorePercent":"(\d{1,3}%)"/.exec(html)
+    return m ? m[1] : ''
+  } catch {
+    return null
+  }
+}
+
+// Tomatometer از صفحه‌ی RT برای یه فیلم بی‌امتیاز که لینک RT (از Wikidata) داره.
+// هر فیلم حداکثر ماهی یه بار (کلید rtpage:<id>). خروجی: درصد، یا null
+export async function resolveRtScore(db, film) {
+  if (film.rottenTomatoes) return film.rottenTomatoes
+  let wd = film.wikidata
+  if (typeof wd === 'string') {
+    try { wd = JSON.parse(wd) } catch { wd = null }
+  }
+  const url = wd?.links?.rottenTomatoes
+  if (!url) return null
+  const key = `rtpage:${film.id}`
+  const mark = await db.prepare('SELECT fetchedAt FROM cinema_news_cache WHERE key = ?').bind(key).first().catch(() => null)
+  if (mark && Date.now() - Date.parse(mark.fetchedAt.replace(' ', 'T') + 'Z') < 30 * 86400000) return null
+  const score = await fetchRtScore(url)
+  if (score === null) return null
+  if (score) await db.prepare("UPDATE films SET rottenTomatoes = ? WHERE id = ? AND (rottenTomatoes IS NULL OR rottenTomatoes = '')").bind(score, film.id).run()
+  await db.prepare("INSERT OR REPLACE INTO cinema_news_cache (key, data, fetchedAt) VALUES (?, ?, datetime('now'))").bind(key, score || '').run()
+  return score || null
+}
+
+// امتیاز Rotten Tomatoes و Metascore از OMDb برای یه فیلم؛ فقط فیلدهای خالی پر می‌شن.
+// بعد از هر تلاش کلید scores:<id> علامت می‌خوره تا تا ۳۰ روز دوباره پرسیده نشه.
+// خروجی: { rottenTomatoes, metascore, updated, quotaExceeded }
+export async function resolveOmdbScores(db, env, film) {
+  const current = { rottenTomatoes: film.rottenTomatoes || null, metascore: film.metascore ?? null }
+  if (!env.OMDB_API_KEY || !/^tt\d+$/.test(film.imdbId || '')) return { ...current, updated: false }
+  const res = await fetch(`https://www.omdbapi.com/?apikey=${env.OMDB_API_KEY}&i=${film.imdbId}`, { signal: AbortSignal.timeout(8000) })
+  try {
+    const today = new Date().toISOString().slice(0, 10)
+    await db
+      .prepare("INSERT INTO api_usage_daily (date, service, count) VALUES (?, 'omdb', 1) ON CONFLICT(date, service) DO UPDATE SET count = count + 1")
+      .bind(today)
+      .run()
+  } catch {}
+  if (!res.ok) return { ...current, updated: false, quotaExceeded: res.status === 401 }
+  const data = await res.json()
+  // سهمیه‌ی روزانه تموم شده: علامت نمی‌زنیم تا فردا دوباره امتحان بشه
+  if (data.Response === 'False' && /limit/i.test(data.Error || '')) return { ...current, updated: false, quotaExceeded: true }
+  const rt = Array.isArray(data.Ratings) ? data.Ratings.find((r) => r.Source === 'Rotten Tomatoes')?.Value || null : null
+  const ms = data.Metascore && data.Metascore !== 'N/A' ? parseInt(data.Metascore, 10) : null
+  const next = {
+    rottenTomatoes: current.rottenTomatoes || rt,
+    metascore: current.metascore ?? (Number.isNaN(ms) ? null : ms),
+  }
+  const updated = next.rottenTomatoes !== current.rottenTomatoes || next.metascore !== current.metascore
+  if (updated) {
+    await db.prepare('UPDATE films SET rottenTomatoes = ?, metascore = ? WHERE id = ?').bind(next.rottenTomatoes, next.metascore, film.id).run()
+  }
+  await db
+    .prepare("INSERT OR REPLACE INTO cinema_news_cache (key, data, fetchedAt) VALUES (?, '1', datetime('now'))")
+    .bind(`scores:${film.id}`)
+    .run()
+  return { ...next, updated }
+}
+
+// پر کردن تدریجی امتیازها برای همه‌ی فیلم‌ها (cron). سهمیه‌ی رایگان OMDb روزی ۱۰۰۰ تاست؛
+// این job روزانه حداکثر تا DAILY_BUDGET (شمارش کل مصرف OMDb همون روز) جلو می‌ره تا
+// برای افزودن فیلم و بقیه‌ی سایت جا بمونه.
+export async function backfillOmdbScores(db, env, limit = 30) {
+  if (!env.OMDB_API_KEY) return { skipped: 'no key' }
+  const DAILY_BUDGET = 700
+  const today = new Date().toISOString().slice(0, 10)
+  const used = await db.prepare("SELECT count FROM api_usage_daily WHERE date = ? AND service = 'omdb'").bind(today).first().catch(() => null)
+  const room = DAILY_BUDGET - (used?.count || 0)
+  if (room <= 0) return { skipped: 'daily budget' }
+  const { rows, scanned, wrapped } = await findPendingByCursor(db, {
+    job: 'scores',
+    columns: 'id, imdbId, rottenTomatoes, metascore, wikidata',
+    where: "imdbId LIKE 'tt%' AND (rottenTomatoes IS NULL OR rottenTomatoes = '' OR metascore IS NULL)",
+    marker: 'scores:',
+    limit: Math.min(limit, room),
+  })
+  let updated = 0
+  for (const film of rows) {
+    const r = await resolveOmdbScores(db, env, film).catch(() => null)
+    if (r?.quotaExceeded) return { tried: rows.length, updated, scanned, wrapped, skipped: 'omdb quota' }
+    if (r?.updated) updated++
+    // OMDb امتیاز RT نداشت: از صفحه‌ی خود Rotten Tomatoes
+    if (r && !r.rottenTomatoes && (await resolveRtScore(db, film).catch(() => null))) updated++
+  }
+  return { tried: rows.length, updated, scanned, wrapped }
+}
+
+// پر کردن تدریجی جزئیات TMDB (زبان، تاریخ اکران، شرکت‌های سازنده، بودجه، شعار، ...)
+// برای فیلم‌هایی که هیچ‌وقت نگرفتن (تاریخ اکران یا شرکت‌های سازنده خالی). فقط فیلدهای خالی پر می‌شن
+// (applyTmdbExtras) و نسخه‌ی دیگرِ همون فیلم هم هم‌گام می‌شه. هر فیلم یه بار (tmdbx:<id>).
+export async function backfillTmdbExtras(db, env, limit = 10) {
+  if (!env.TMDB_API_KEY) return { skipped: 'no key' }
+  const { rows, scanned, wrapped } = await findPendingByCursor(db, {
+    job: 'extras',
+    columns: 'id',
+    where: "imdbId LIKE 'tt%' AND (releaseDate IS NULL OR releaseDate = '' OR productionCompanies IS NULL OR productionCompanies IN ('', '[]'))",
+    marker: 'tmdbx:',
+    limit,
+  })
+  let filled = 0
+  for (const { id } of rows) {
+    try {
+      const row = await db.prepare('SELECT * FROM films WHERE id = ?').bind(id).first()
+      if (!row) continue
+      const film = parseFilmRow(row)
+      const { extras } = await fetchTmdbExtras(film.imdbId, film.itemType, env)
+      if (extras) {
+        const before = JSON.stringify(film)
+        applyTmdbExtras(film, extras)
+        if (JSON.stringify(film) !== before) {
+          await updateFilm(db, film)
+          await syncSharedMetadataToSibling(db, film).catch(() => {})
+          filled++
+        }
+      }
+      await db.prepare("INSERT OR REPLACE INTO cinema_news_cache (key, data, fetchedAt) VALUES (?, '1', datetime('now'))").bind(`tmdbx:${id}`).run()
+    } catch {}
+  }
+  return { tried: rows.length, filled, scanned, wrapped }
+}
+
 export async function backfillFilmTags(db, env, limit = 20) {
   if (!env.TMDB_API_KEY) return { skipped: 'no key' }
-  const { results } = await db
-    .prepare(
-      `SELECT id, title, year, imdbId, itemType FROM films
-       WHERE NOT EXISTS (SELECT 1 FROM cinema_news_cache c WHERE c.key = 'tags:' || films.id)
-       LIMIT ?`
-    )
-    .bind(limit)
-    .all()
+  const { rows: results, scanned, wrapped } = await findPendingByCursor(db, {
+    job: 'tags',
+    columns: 'id, title, year, imdbId, itemType',
+    marker: 'tags:',
+    limit,
+  })
   let tagged = 0
   for (const row of results) {
     const t = await fetchFilmTags(db, env, row).catch(() => [])
     if (t.length) tagged++
   }
-  return { tried: results.length, tagged }
+  return { tried: results.length, tagged, scanned, wrapped }
 }
 
 // فیلم‌های مرتبط (ادامه/قبلی/ریمیک/اقتباس از فیلم) + فرمت اکران (IMAX/70mm/…)
@@ -1162,14 +1619,15 @@ export async function fetchFilmRelations(db, film, env) {
 // IMDb پاکشون کرده. برای هر کدوم پوستر TMDB رو با imdbId پیدا و جایگزین می‌کنه.
 export async function repairDeadPosters(db, env, limit = 15) {
   if (!env.TMDB_API_KEY) return { skipped: 'no key' }
-  const { results } = await db
-    .prepare(
-      `SELECT id, poster, imdbId, itemType FROM films
-       WHERE poster LIKE 'https://m.media-amazon.com/%' AND imdbId IS NOT NULL
-       LIMIT ?`
-    )
-    .bind(limit)
-    .all()
+  // قبلاً همیشه همون ۱۵ پوستر اول (LIMIT بدون ترتیب/مکان‌نما) چک می‌شد؛ اگه سالم بودن
+  // هیچ‌وقت به بقیه نمی‌رسید. حالا با مکان‌نما کل پوسترهای Amazon دور به دور چک می‌شن.
+  const { rows: results, scanned, wrapped } = await findPendingByCursor(db, {
+    job: 'posters',
+    columns: 'id, poster, imdbId, itemType',
+    where: "poster LIKE 'https://m.media-amazon.com/%' AND imdbId IS NOT NULL",
+    marker: null,
+    limit,
+  })
   let repaired = 0
   for (const film of results || []) {
     try {
@@ -1189,5 +1647,5 @@ export async function repairDeadPosters(db, env, limit = 15) {
       repaired++
     } catch {}
   }
-  return { tried: (results || []).length, repaired }
+  return { tried: (results || []).length, repaired, scanned, wrapped }
 }

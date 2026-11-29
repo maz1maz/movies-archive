@@ -14,7 +14,7 @@ import { rememberSession, forgetSession, looksLikeD1Failure, staleResponse } fro
 import { fetchWikidataFacts, resolveWikidataLabels, emptyPersonInfo } from './lib/wikidata.js'
 import { tmdbRequest, findVerifiedImdbId, findImdbIdAndDirectorByExactTitle, findTmdbYear, applyTmdbExtras, fetchTmdbExtras, fetchDirectorAwards, fetchDirectorRecommendations } from './lib/tmdbEnrich.js'
 import { tmdbFetch } from './lib/tmdb.js'
-import { parseFilmRow, fetchCollectionDetails, resolveFilmCollection, resolveBookAdaptation, resolveShootingLocation, resolveFestivalAwards, runPosterAuditChunk, repairDeadPosters, fetchAltPosters, backfillImdbIds, backfillFullCast, fetchFullCast, fetchFilmStills, fetchFilmTags, backfillFilmTags, fetchFilmRelations, fetchTmdbPersonPhoto, insertFilm, enrichScopeClause, enrichBatch, updateFilm, syncSharedMetadataToSibling } from './lib/filmsDb.js'
+import { parseFilmRow, fetchCollectionDetails, resolveFilmCollection, resolveBookAdaptation, resolveShootingLocation, resolveShootingCoords, resolveWikidataExtras, fetchPlaceInfo, resolveFestivalAwards, runPosterAuditChunk, repairDeadPosters, fetchAltPosters, backfillImdbIds, backfillFullCast, fetchFullCast, fetchFilmStills, fetchFilmTags, backfillFilmTags, backfillOmdbScores, backfillTmdbExtras, resolveOmdbScores, resolveMubiRating, resolveRtScore, fetchFilmRelations, fetchTmdbPersonPhoto, insertFilm, enrichScopeClause, enrichBatch, updateFilm, syncSharedMetadataToSibling } from './lib/filmsDb.js'
 
 // کش KV برای درخواست کاملاً بدون فیلتر GET /api/films — روی صفحه‌ی اول
 // (allFilmsUnfiltered) هر بار کل آرشیو (۱۶هزار+ ردیف) از D1 خونده می‌شد که
@@ -32,7 +32,9 @@ const FILMS_CACHE_CHUNK = 3000
 // ولی قبلاً هر بار یه full table scan روی films می‌زد. حالا ۱ ساعت کش
 // می‌شه و با هر نوشتن روی films باطل می‌شه (مثل filmscache).
 const DECADES_CACHE_KEY = 'decadescache:all'
-const DECADES_CACHE_TTL = 3600
+// فهرست دهه‌ها و ژانرها: فیلم تازه یا ویرایش‌شده مستقیم تو کش ادغام می‌شه، پس کش
+// می‌تونه یه روز بمونه (قبلاً ۱ ساعت؛ هر بار بازسازی، اسکن کامل جدول بود)
+const DECADES_CACHE_TTL = 86400
 
 // دهه‌ها و ژانرها فقط وقتی فیلم تازه اضافه/ایمپورت می‌شه باطل می‌شن (resetMeta)؛
 // ویرایش/enrich/حذف دیگه کششون رو پاک نمی‌کنه — قبلاً هر PATCH و enrich یه
@@ -56,6 +58,16 @@ async function invalidateFilmsCache(env, resetMeta = false, resetCounts = true) 
   } catch {}
 }
 
+// داده‌های Wikidata (مختصات لوکیشن + محل داستان، دوره، تم، گیشه، عنوان فارسی)
+// برای فیلم تازه یا فیلمی که imdbId‌ش عوض شده، بعد از جواب دادن به کاربر.
+// بعدش کش لیست فیلم‌ها پاک می‌شه تا داده‌ی تازه دیده بشه.
+async function refreshWikidataInBackground(db, env, film) {
+  try {
+    await Promise.all([resolveShootingCoords(db, film), resolveWikidataExtras(db, film)])
+    await invalidateFilmsCache(env, false, false)
+  } catch {}
+}
+
 // فیلم تازه‌اضافه‌شده: به‌جای پاک‌کردن کش ژانر/دهه (که هر بار یه اسکن کامل جدوله، ۲۷ بار تو
 // یه صبح که چند فیلم اضافه می‌شد)، ژانر و دهه‌ی همین فیلم رو مستقیم تو کش ادغام می‌کنیم.
 async function mergeFilmIntoMetaCaches(env, film) {
@@ -66,7 +78,7 @@ async function mergeFilmIntoMetaCaches(env, film) {
       const cached = await env.BACKUPS.get('genrescache:v1', 'json')
       if (Array.isArray(cached)) {
         const merged = [...new Set([...cached, ...genres.filter(Boolean)])].sort()
-        if (merged.length !== cached.length) await env.BACKUPS.put('genrescache:v1', JSON.stringify(merged), { expirationTtl: 3600 })
+        if (merged.length !== cached.length) await env.BACKUPS.put('genrescache:v1', JSON.stringify(merged), { expirationTtl: DECADES_CACHE_TTL })
       }
     }
     const year = Number(film.year)
@@ -108,11 +120,16 @@ export default {
         request.method !== 'GET' &&
         env.BACKUPS &&
         response.status < 400 &&
-        (pathname.startsWith('/api/films') || pathname === '/api/import' || pathname.startsWith('/api/shelf/'))
+        (pathname.startsWith('/api/films') || pathname === '/api/import' || pathname.startsWith('/api/shelf/')) &&
+        // گزارش پوستر خراب از کارت‌های گرید: ممکنه یه صفحه چندتا بفرسته؛ پاک کردن کل کش
+        // با هر کدوم سقف روزانه‌ی حذف KV رو می‌خورد. کش خودش بعد از ۳۰ دقیقه تازه می‌شه.
+        !pathname.endsWith('/poster-broken')
       ) {
         // افزودن فیلم: ژانر/دهه‌ی فیلم تازه تو کش ادغام می‌شه (بدون اسکن)؛ فقط ایمپورت کامل پاکشون می‌کنه
         ctx.waitUntil(invalidateFilmsCache(env, pathname === '/api/import', request.method !== 'PATCH'))
-        if (request.method === 'POST' && pathname === '/api/films') {
+        // افزودن یا ویرایش فیلم: ژانر/دهه‌ی تازه‌اش همون لحظه تو فهرست فیلترها بیاد
+        // (کش این فهرست‌ها حالا یه روزه‌ست)
+        if ((request.method === 'POST' && pathname === '/api/films') || (request.method === 'PATCH' && /^\/api\/films\/[^/]+$/.test(pathname))) {
           ctx.waitUntil(response.clone().json().then((film) => mergeFilmIntoMetaCaches(env, film)).catch(() => {}))
         }
       }
@@ -165,7 +182,7 @@ export default {
     if (event.cron === '*/10 * * * *') {
       // ۲۰ فیلم × حداکثر ۲ درخواست TMDB — زیر سقف subrequest هر invocation
       // نوبتی: IMDb id / بازیگر کامل / برچسب‌ها (با هم از سقف ۵۰ subrequest رد می‌شن)
-      const slot = Math.floor((Date.now() / 600000)) % 4
+      const slot = Math.floor((Date.now() / 600000)) % 6
       // هر اجرای بی‌کار کل جدول films رو اسکن می‌کرد (NOT EXISTS / LIKE / json_*)
       // و سقف ۵ میلیون row-read روزانه‌ی D1 پر می‌شد. حالا اگه کاری نمونده،
       // برای چند ساعت از اسکن بعدی صرف‌نظر می‌شه.
@@ -173,11 +190,26 @@ export default {
       // [نام، ساعت وقفه وقتی کاری نمونده، ساعت حداقل فاصله بین اجراها وقتی کار هست]
       // هر اجرا کل جدول رو برای پیدا کردن ~۲۰ فیلم اسکن می‌کنه (~۳۷هزار ردیف)،
       // پس به‌جای هر ۴۰ دقیقه، هر job حداکثر هر ۸ ساعت اجرا می‌شه.
+      // tags و cast حالا با مکان‌نما کار می‌کنن (findPendingByCursor): هر اجرا فقط چند صد
+      // ردیف می‌خونه، پس وقتی کار هست هر ساعت اجرا می‌شن. «بی‌کار» فقط وقتیه که یه دور
+      // کامل جدول (wrapped) چیزی پیدا نکرده باشه؛ وسط دور، ادامه‌ی اسکن هم ساعتیه.
+      const cursorIdle = (r) => !r || r.error || r.skipped || (!r.tried && r.wrapped)
+      // نوبت هر job دقیقاً هر ۶۰ دقیقه می‌رسه (۶ نوبت × ۱۰ دقیقه)؛ با «۱ ساعت» چک فاصله
+      // چند ثانیه کم می‌آورد و نوبت رد می‌شد (عملاً هر ۲ ساعت). ۰٫۹ ساعت = ۵۴ دقیقه.
+      const ACTIVE = 0.9
       const jobs = {
-        3: ['posters', 8, 8, () => repairDeadPosters(env.DB, env, 15), () => true],
-        2: ['tags', 12, 8, () => backfillFilmTags(env.DB, env, 20), idleCheck],
-        1: ['cast', 12, 8, () => backfillFullCast(env.DB, env, 18), idleCheck],
+        // posters: با مکان‌نما؛ ۲۰ تا (HEAD + در صورت خرابی یه TMDB) زیر سقف ۵۰ درخواست
+        3: ['posters', 24, ACTIVE, () => repairDeadPosters(env.DB, env, 20), cursorIdle],
+        2: ['tags', 24, ACTIVE, () => backfillFilmTags(env.DB, env, 20), cursorIdle],
+        1: ['cast', 24, ACTIVE, () => backfillFullCast(env.DB, env, 18), cursorIdle],
+        // imdb با ایندکس جزئی migration 0013 دیگه کل جدول رو نمی‌خونه
         0: ['imdb', 12, 8, () => backfillImdbIds(env.DB, env, 20), idleCheck],
+        // امتیاز RT/Metascore از OMDb (و RT از صفحه‌ی خودش اگه OMDb نداشت)؛ ۲۰ فیلم تا
+        // زیر سقف ۵۰ درخواست بیرونی هر اجرا بمونه؛ تدریجی و با سقف روزانه (backfillOmdbScores)؛
+        // سقف که پر شد skipped برمی‌گرده و ۶ ساعت بعد دوباره سر می‌زنه
+        4: ['scores', 6, ACTIVE, () => backfillOmdbScores(env.DB, env, 20), cursorIdle],
+        // جزئیات TMDB برای فیلم‌هایی که ندارن؛ ۱۰ فیلم × حداکثر ۴ درخواست TMDB
+        5: ['extras', 24, ACTIVE, () => backfillTmdbExtras(env.DB, env, 10), cursorIdle],
       }
       const [name, idleHours, activeHours, run, isIdle] = jobs[slot]
       const flagKey = `cronidle:${name}`
@@ -847,7 +879,7 @@ async function handleFetch(request, env, ctx) {
 
       // ---- GET /api/films ----
       if (method === 'GET' && pathname === '/api/films') {
-        const { q, genre, shelf, closet, sort, alpha, decade, drive, loaned, watched, minRating, mediaType, itemType, limit, offset, criterion } = Object.fromEntries(url.searchParams)
+        const { q, genre, theme, shelf, closet, sort, alpha, decade, drive, loaned, watched, minRating, mediaType, itemType, limit, offset, criterion } = Object.fromEntries(url.searchParams)
         // قبلاً فقط حالت «بدون هیچ فیلتری» (یا فقط mediaType/itemType/sort)
         // کش می‌شد — یعنی genre، decade، shelf/closet، alpha (A-Z)، minRating،
         // loaned/watched، q (سرچ) و pagination (limit/offset) هر کدوم روی هر
@@ -915,6 +947,8 @@ async function handleFetch(request, env, ctx) {
           )
         }
         if (genre) { sql += ' AND genre LIKE ?'; params.push(`%"${genre}"%`) }
+        // تم = موضوع اصلی از Wikidata (P921)، تطابق دقیق روی آرایه‌ی wikidata.subjects
+        if (theme) { sql += " AND EXISTS (SELECT 1 FROM json_each(films.wikidata, '$.subjects') WHERE value = ?)"; params.push(theme) }
         const searchIn = url.searchParams.get('searchIn') // 'people' یعنی صریحاً بازیگر/کارگردان/تهیه‌کننده هم جست‌وجو بشه
         if (q) {
           const ql = q.toLowerCase()
@@ -974,7 +1008,14 @@ async function handleFetch(request, env, ctx) {
         // صفحه‌ها می‌شه؛ به‌جاش می‌فته رو همون ترتیب الفبایی پیش‌فرض.
         const isPaginated = limit != null && limit !== ''
         const effectiveSort = isPaginated && sort === 'random' ? 'title_az' : sort
-        if (effectiveSort === 'year_desc') sql += ' ORDER BY year DESC'
+        // ?order=none (فقط بارگذاری کل آرشیو از وب‌اپ، بدون هیچ فیلتر دیگه): بدون
+        // ORDER BY. مرتب‌سازی الفبایی سمت مرورگر انجام می‌شه؛ اینجا مرتب‌سازی کل
+        // جدول یه دور خوندن اضافه داشت (۳۷ هزار ردیف به‌جای ۱۸٫۷ هزار برای هر بار).
+        // پیش‌فرض عوض نشده تا اپ اندروید و بقیه همون ترتیب قبلی رو بگیرن.
+        const unordered = url.searchParams.get('order') === 'none' && [...url.searchParams.keys()].every((k) => k === 'order')
+        if (unordered) {
+          // بدون ORDER BY
+        } else if (effectiveSort === 'year_desc') sql += ' ORDER BY year DESC'
         else if (effectiveSort === 'year_asc') sql += ' ORDER BY year ASC'
         else if (effectiveSort === 'rating') sql += ' ORDER BY rating DESC'
         else if (effectiveSort === 'shelf') sql += ' ORDER BY shelf ASC'
@@ -1217,6 +1258,7 @@ async function handleFetch(request, env, ctx) {
           await syncSharedMetadataToSibling(db, film)
         } catch {}
         await logAudit({ filmId: film.id, filmTitle: film.title, action: 'create' })
+        if (film.imdbId) ctx.waitUntil(refreshWikidataInBackground(db, env, film))
         return json(film, 201, corsHeaders)
       }
 
@@ -1291,6 +1333,13 @@ async function handleFetch(request, env, ctx) {
         if ('imdbId' in changed || 'poster' in changed) {
           try {
             await db.prepare("DELETE FROM cinema_news_cache WHERE key = ?").bind(`posters:${updated.id}`).run()
+          } catch {}
+        }
+        // فیلم دیگه‌ای شد (imdbId عوض شد): داده‌ی Wikidata قبلی مال فیلم قبلیه
+        if ('imdbId' in changed && updated.imdbId) {
+          try {
+            await db.prepare('UPDATE films SET wikidata = NULL, shootingCoords = NULL, shootingLocation = NULL WHERE id = ?').bind(updated.id).run()
+            ctx.waitUntil(refreshWikidataInBackground(db, env, { ...updated, shootingLocation: null }))
           } catch {}
         }
         return json(parseFilmRow(updated), 200, corsHeaders)
@@ -1719,6 +1768,135 @@ async function handleFetch(request, env, ctx) {
         return json({ processed: candidates.length, updated, remaining: remaining?.count || 0 }, 200, corsHeaders)
       }
 
+      // ---- POST /api/films/shooting-coords — پر کردن مختصات لوکیشن‌ها از Wikidata، دسته‌ای ----
+      if (method === 'POST' && pathname === '/api/films/shooting-coords') {
+        const denied = requireEditAccess()
+        if (denied) return denied
+        const requestedLimit = parseInt(url.searchParams.get('limit') || '10', 10)
+        const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 15) : 10
+        const where = "shootingCoords IS NULL AND imdbId IS NOT NULL AND imdbId != ''"
+        const batch = await db.prepare(`SELECT id, imdbId, shootingLocation FROM films WHERE ${where} LIMIT ?`).bind(limit).all()
+        let updated = 0
+        for (const film of batch.results || []) {
+          const coords = await resolveShootingCoords(db, film)
+          if (coords && coords.length) updated++
+        }
+        const remaining = await db.prepare(`SELECT COUNT(*) as count FROM films WHERE ${where}`).first()
+        return json({ processed: (batch.results || []).length, updated, remaining: remaining?.count || 0 }, 200, corsHeaders)
+      }
+
+      // ---- POST /api/films/wikidata — پر کردن دسته‌ای داده‌های Wikidata
+      // (مختصات لوکیشن + محل داستان، دوره، موضوع، گیشه، عنوان فارسی، ...) ----
+      // هر فیلم تا ۳ درخواست به Wikidata می‌زنه؛ سقف ۱۰ تا زیر حد subrequest بمونه.
+      if (method === 'POST' && pathname === '/api/films/wikidata') {
+        const denied = requireEditAccess()
+        if (denied) return denied
+        const requestedLimit = parseInt(url.searchParams.get('limit') || '8', 10)
+        const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 10) : 8
+        const where = "(shootingCoords IS NULL OR wikidata IS NULL) AND imdbId IS NOT NULL AND imdbId != ''"
+        const batch = await db.prepare(`SELECT id, imdbId, shootingLocation, shootingCoords, wikidata FROM films WHERE ${where} LIMIT ?`).bind(limit).all()
+        let failed = 0
+        for (const film of batch.results || []) {
+          const [coords, extras] = await Promise.all([
+            film.shootingCoords == null ? resolveShootingCoords(db, film) : true,
+            film.wikidata == null ? resolveWikidataExtras(db, film) : true,
+          ])
+          if (coords == null || extras == null) failed++
+        }
+        const remaining = await db.prepare(`SELECT COUNT(*) as count FROM films WHERE ${where}`).first()
+        return json({ processed: (batch.results || []).length, failed, remaining: remaining?.count || 0 }, 200, corsHeaders)
+      }
+
+      // ---- GET /api/films/:id/scores — امتیاز Rotten Tomatoes و Metascore از OMDb ----
+      // فقط وقتی یکی‌شون خالیه. بعد از هر تلاش، ۳۰ روز دوباره پرسیده نمی‌شه
+      // (کلید scores:<id>) تا سهمیه‌ی روزانه‌ی OMDb هدر نره. نتیجه تو خود فیلم ذخیره می‌شه.
+      const scoresMatch = pathname.match(/^\/api\/films\/([^/]+)\/scores$/)
+      if (method === 'GET' && scoresMatch) {
+        try {
+          const film = await db.prepare('SELECT id, imdbId, rottenTomatoes, metascore, wikidata FROM films WHERE id = ?').bind(scoresMatch[1]).first()
+          if (!film) return json({}, 200, corsHeaders)
+          const out = { rottenTomatoes: film.rottenTomatoes || null, metascore: film.metascore ?? null }
+          let changed = false
+          // OMDb: فقط اگه یکی از دو امتیاز خالیه و این ماه پرسیده نشده
+          const needOmdb = !(out.rottenTomatoes && out.metascore != null) && /^tt\d+$/.test(film.imdbId || '') && env.OMDB_API_KEY
+          if (needOmdb) {
+            const mark = await db.prepare('SELECT fetchedAt FROM cinema_news_cache WHERE key = ?').bind(`scores:${film.id}`).first()
+            if (!mark || Date.now() - Date.parse(mark.fetchedAt.replace(' ', 'T') + 'Z') >= 30 * 86400000) {
+              const r = await resolveOmdbScores(db, env, film)
+              out.rottenTomatoes = r.rottenTomatoes
+              out.metascore = r.metascore
+              changed = changed || r.updated
+            }
+          }
+          // RT: اگه OMDb نداشت، از خود صفحه‌ی Rotten Tomatoes
+          if (!out.rottenTomatoes) {
+            const rt = await resolveRtScore(db, film).catch(() => null)
+            if (rt) {
+              out.rottenTomatoes = rt
+              changed = true
+            }
+          }
+          // MUBI: از لینک MUBI که Wikidata داده
+          const mubi = await resolveMubiRating(db, film).catch(() => null)
+          if (mubi) {
+            out.mubiRating = mubi.rating
+            out.mubiVotes = mubi.votes
+            if (mubi.fetched && mubi.rating != null) changed = true
+          }
+          if (changed) ctx.waitUntil(invalidateFilmsCache(env, false, false))
+          return json(out, 200, corsHeaders)
+        } catch (e) {
+          return json({ error: String(e) }, 200, corsHeaders)
+        }
+      }
+
+      // ---- GET /api/place?label=&lat=&lon= — کارت مکان روی نقشه (Wikidata)، کش ۳۰ روزه در KV ----
+      if (method === 'GET' && pathname === '/api/place') {
+        const label = (url.searchParams.get('label') || '').slice(0, 200)
+        const lat = Number(url.searchParams.get('lat'))
+        const lon = Number(url.searchParams.get('lon'))
+        if (!label || !Number.isFinite(lat) || !Number.isFinite(lon)) return json({ error: 'label, lat, lon required' }, 400, corsHeaders)
+        const cacheKey = `place:v1:${label}|${lat.toFixed(3)}|${lon.toFixed(3)}`
+        if (env.BACKUPS) {
+          try {
+            const cached = await env.BACKUPS.get(cacheKey, 'json')
+            if (cached) return json(cached, 200, corsHeaders)
+          } catch {}
+        }
+        const info = await fetchPlaceInfo(label, lat, lon)
+        // null = Wikidata جواب نداد؛ کش نمی‌شه تا دفعه‌ی بعد دوباره امتحان بشه
+        if (info && env.BACKUPS) {
+          ctx.waitUntil(env.BACKUPS.put(cacheKey, JSON.stringify(info), { expirationTtl: 30 * 86400 }).catch(() => {}))
+        }
+        return json(info || {}, 200, corsHeaders)
+      }
+
+      // ---- GET /api/films/:id/wikidata — داده‌های Wikidata یک فیلم، با کش در ستون wikidata ----
+      const wikidataMatch = pathname.match(/^\/api\/films\/([^/]+)\/wikidata$/)
+      if (method === 'GET' && wikidataMatch) {
+        try {
+          const film = await db.prepare('SELECT id, imdbId, wikidata, shootingCoords, shootingLocation FROM films WHERE id = ?').bind(wikidataMatch[1]).first()
+          if (!film) return json({ wikidata: null }, 200, corsHeaders)
+          // مختصات مکان فیلم‌برداری (برای نقطه‌ی نقشه) هم اگه هنوز گرفته نشده،
+          // همین‌جا؛ وگرنه فیلمی که پر شدن پس‌زمینه‌اش ناموفق بوده، روی نقشه نمیومد.
+          // پاک کردن کش لیست فیلم‌ها بعد از جواب، تا نقطه روی نقشه دیده بشه.
+          const fillCoords = film.shootingCoords == null && film.imdbId
+          const coordsTask = fillCoords ? resolveShootingCoords(db, film) : null
+          let wikidata
+          if (film.wikidata != null) {
+            wikidata = JSON.parse(film.wikidata || '{}')
+          } else {
+            wikidata = await resolveWikidataExtras(db, film)
+          }
+          if (coordsTask || film.wikidata == null) {
+            ctx.waitUntil(Promise.resolve(coordsTask).then(() => invalidateFilmsCache(env, false, false)).catch(() => {}))
+          }
+          return json({ wikidata }, 200, corsHeaders)
+        } catch (e) {
+          return json({ wikidata: null, error: String(e) }, 200, corsHeaders)
+        }
+      }
+
       // ---- GET /api/genres ----
       if (method === 'GET' && pathname === '/api/genres') {
         const GENRES_CACHE_KEY = 'genrescache:v1'
@@ -1737,9 +1915,34 @@ async function handleFetch(request, env, ctx) {
         }
         const genres = [...set].sort()
         if (env.BACKUPS) {
-          try { await env.BACKUPS.put(GENRES_CACHE_KEY, JSON.stringify(genres), { expirationTtl: 3600 }) } catch {}
+          try { await env.BACKUPS.put(GENRES_CACHE_KEY, JSON.stringify(genres), { expirationTtl: DECADES_CACHE_TTL }) } catch {}
         }
         return json(genres, 200, corsHeaders)
+      }
+
+      // ---- GET /api/themes — فهرست تم‌ها (Wikidata P921) با تعداد عنوان ----
+      // بلوری و دیجیتالِ یه فیلم یکی حساب می‌شن (COUNT DISTINCT imdbId).
+      if (method === 'GET' && pathname === '/api/themes') {
+        const THEMES_CACHE_KEY = 'themescache:v1'
+        if (env.BACKUPS) {
+          try {
+            const cached = await env.BACKUPS.get(THEMES_CACHE_KEY, 'json')
+            if (cached) return json(cached, 200, corsHeaders)
+          } catch {}
+        }
+        const result = await db
+          .prepare(
+            `SELECT j.value AS label, COUNT(DISTINCT f.imdbId) AS count
+             FROM films f, json_each(f.wikidata, '$.subjects') j
+             WHERE f.wikidata IS NOT NULL AND f.wikidata != '{}'
+             GROUP BY j.value ORDER BY count DESC, label`
+          )
+          .all()
+        const themes = (result.results || []).map((r) => ({ label: r.label, count: r.count }))
+        if (env.BACKUPS) {
+          try { await env.BACKUPS.put(THEMES_CACHE_KEY, JSON.stringify(themes), { expirationTtl: 21600 }) } catch {}
+        }
+        return json(themes, 200, corsHeaders)
       }
 
       // ---- GET /api/shelves ----
@@ -1801,7 +2004,7 @@ async function handleFetch(request, env, ctx) {
         const tmdbType = isSeries ? 'tv' : 'movie'
         // کش لبه‌ی Cloudflare (یک روز) — فقط نتیجه‌ی غیرخالی کش می‌شه
         const cache = typeof caches !== 'undefined' ? caches.default : null
-        const cacheKey = new Request(`https://title-search.cache/v2/${tmdbType}?q=${encodeURIComponent(q.toLowerCase())}`)
+        const cacheKey = new Request(`https://title-search.cache/v3/${tmdbType}?q=${encodeURIComponent(q.toLowerCase())}`)
         if (cache) {
           try {
             const hit = await cache.match(cacheKey)
@@ -1828,6 +2031,23 @@ async function handleFetch(request, env, ctx) {
           } catch (e) {
             errors.push(`TMDB: ${e.message || e}`)
           }
+          // کارگردان هر پیشنهاد (سریال: سازنده)، تا بین هم‌نام‌ها درست انتخاب بشه.
+          // موازی و با سقف زمان؛ اگه نیومد، پیشنهاد بدون کارگردان نشون داده می‌شه.
+          await Promise.all(
+            results.map(async (r) => {
+              try {
+                if (isSeries) {
+                  const { data } = await tmdbRequest(`/tv/${r.tmdbId}`, {}, env.TMDB_API_KEY)
+                  const names = (data?.created_by || []).map((c) => c.name).filter(Boolean)
+                  if (names.length) r.director = names.slice(0, 2).join(', ')
+                } else {
+                  const { data } = await tmdbRequest(`/movie/${r.tmdbId}/credits`, {}, env.TMDB_API_KEY)
+                  const names = (data?.crew || []).filter((c) => c.job === 'Director').map((c) => c.name)
+                  if (names.length) r.director = [...new Set(names)].slice(0, 2).join(', ')
+                }
+              } catch {}
+            })
+          )
         } else {
           errors.push('TMDB: key not set')
         }
@@ -2542,6 +2762,28 @@ async function handleFetch(request, env, ctx) {
           return json({ stills: await fetchFilmStills(db, env, row) }, 200, corsHeaders)
         } catch (e) {
           return json({ stills: [], error: String(e) }, 200, corsHeaders)
+        }
+      }
+
+      // ---- POST /api/films/:id/poster-broken — کارت گرید پوستر رو نتونست لود کنه ----
+      // سرور خودش چک می‌کنه پوستر واقعاً خرابه (۴۰۴/۴۱۰)، و اگه هست با اولین پوستر
+      // جایگزین TMDB عوضش می‌کنه (همیشگی). چون فقط بعد از تأیید خرابی چیزی عوض می‌شه،
+      // دسترسی ویرایش لازم نیست. خروجی: { poster } جدید یا { poster: null }.
+      const posterBrokenMatch = pathname.match(/^\/api\/films\/([^/]+)\/poster-broken$/)
+      if (method === 'POST' && posterBrokenMatch) {
+        try {
+          const film = await db.prepare('SELECT id, imdbId, itemType, title, year, poster FROM films WHERE id = ?').bind(posterBrokenMatch[1]).first()
+          if (!film?.poster || !/^https:\/\//.test(film.poster)) return json({ poster: null }, 200, corsHeaders)
+          const head = await fetch(film.poster, { method: 'HEAD', signal: AbortSignal.timeout(8000) }).catch(() => null)
+          // فقط خرابی قطعی؛ خطای موقت شبکه یا ۵xx پوستر رو عوض نمی‌کنه
+          if (!head || ![403, 404, 410].includes(head.status)) return json({ poster: null }, 200, corsHeaders)
+          const alts = (await fetchAltPosters(db, env, film)).filter((p) => p && p !== film.poster)
+          if (!alts.length) return json({ poster: null }, 200, corsHeaders)
+          await db.prepare('UPDATE films SET poster = ? WHERE id = ? AND poster = ?').bind(alts[0], film.id, film.poster).run()
+          await logAudit({ filmId: film.id, filmTitle: film.title, action: 'update', changes: { poster: [film.poster, alts[0]] } }).catch(() => {})
+          return json({ poster: alts[0] }, 200, corsHeaders)
+        } catch (e) {
+          return json({ poster: null, error: String(e) }, 200, corsHeaders)
         }
       }
 

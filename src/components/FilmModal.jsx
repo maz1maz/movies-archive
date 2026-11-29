@@ -39,6 +39,22 @@ function CollectionOrderButton({ title, year }) {
   )
 }
 
+// فیلم ایرانی: عنوان اورجینال خودش فارسیه؛ عنوان فارسی Wikidata تکراری نشون داده نشه
+// (نیم‌فاصله، فاصله و ی/ک عربی در مقایسه نادیده گرفته می‌شن).
+function sameFaTitle(a, b) {
+  const norm = (x) => (x || '').replace(/[\u200c\s]/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک')
+  return Boolean(a && b) && norm(a) === norm(b)
+}
+
+// مبلغ دلاری کوتاه: 7000000 → $7M
+function formatUsd(n) {
+  if (!n) return null
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1)}B`
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M`
+  if (n >= 1e3) return `$${Math.round(n / 1e3)}K`
+  return `$${n}`
+}
+
 export default function FilmModal({ film, films = [], archiveFilms = null, onNavigate, onSelectPerson, onManageLoan, onEdit, onClose, onRateFilm, panel = false, hasBluray = false, hasDigital = false, siblingFilm = null, onSaveSeasonDrive, onShowOnShelf }) {
   // films = لیست ناوبری (صفحه/بخش فعلی)؛ allFilms = کل آرشیو برای شمارش/تطبیق
   const allFilms = Array.isArray(archiveFilms) && archiveFilms.length ? archiveFilms : films
@@ -108,6 +124,13 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
   const [collectionLoading, setCollectionLoading] = useState(false)
   const [bookAdaptation, setBookAdaptation] = useState(null)
   const [shootingLocation, setShootingLocation] = useState(null)
+  const [wikidata, setWikidata] = useState(film?.wikidata && typeof film.wikidata === 'object' ? film.wikidata : null)
+  const initialScores = (f) => ({
+    rottenTomatoes: f?.rottenTomatoes || null,
+    metascore: f?.metascore ?? null,
+    mubiRating: f?.wikidata?.mubiRating ?? null,
+  })
+  const [scores, setScores] = useState(initialScores(film))
   const [festivalAwards, setFestivalAwards] = useState(Array.isArray(film?.festivalAwards) ? film.festivalAwards : [])
   const [altPosters, setAltPosters] = useState([])
   const [altPosterIndex, setAltPosterIndex] = useState(0)
@@ -355,6 +378,51 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
     }
   }, [film?.id, film?.shootingLocation])
 
+  // داده‌های اضافه از Wikidata (محل داستان، دوره، موضوع، نامزدی، گیشه،
+  // عنوان فارسی، لینک‌ها). اگه ستون wikidata هنوز پر نشده، سرور می‌گیره و کش می‌کنه.
+  useEffect(() => {
+    const cached = film?.wikidata && typeof film.wikidata === 'object' ? film.wikidata : null
+    setWikidata(cached)
+    if (!film?.id || cached || !film.imdbId) return
+    let cancelled = false
+    fetch(`/api/films/${film.id}/wikidata`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled && data?.wikidata) setWikidata(data.wikidata)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [film?.id, film?.imdbId, film?.wikidata])
+
+  // امتیاز Rotten Tomatoes / Metascore: اگه ثبت نشده، سرور از OMDb می‌گیره و ذخیره
+  // می‌کنه (هر فیلم حداکثر ماهی یه بار پرسیده می‌شه)
+  useEffect(() => {
+    const initial = initialScores(film)
+    setScores(initial)
+    const wd = film?.wikidata && typeof film.wikidata === 'object' ? film.wikidata : null
+    // MUBI: لینکش هست ولی امتیازش نه، و این ماه پرسیده نشده
+    const needMubi = Boolean(wd?.links?.mubi) && wd.mubiRating == null && !(wd.mubiCheckedAt && Date.now() - Date.parse(wd.mubiCheckedAt) < 30 * 86400000)
+    const needOmdb = Boolean(film?.imdbId) && !(initial.rottenTomatoes && initial.metascore != null)
+    if (!film?.id || (!needOmdb && !needMubi)) return
+    let cancelled = false
+    fetch(`/api/films/${film.id}/scores`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled || !data || data.error) return
+        setScores((prev) => ({
+          rottenTomatoes: data.rottenTomatoes || null,
+          metascore: data.metascore ?? null,
+          mubiRating: data.mubiRating ?? prev.mubiRating,
+        }))
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [film?.id, film?.imdbId, film?.rottenTomatoes, film?.metascore, film?.wikidata?.mubiRating, film?.wikidata?.links?.mubi])
+
   // جوایز جشنواره‌ای — خودکار از Wikidata (P166). سرور خودش تشخیص می‌ده قبلاً
   // چک شده یا نه (raw column)، پس همیشه fetch می‌کنیم و سرور کشش رو مدیریت می‌کنه.
   useEffect(() => {
@@ -463,21 +531,6 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
     return h > 0 ? `${h}h ${m}m` : `${m}m`
   }
 
-  const formatVotesK = (votes) => {
-    if (!votes) return null
-    const clean = String(votes).replace(/,/g, '').trim()
-    const num = parseInt(clean, 10)
-    if (isNaN(num)) return votes
-    if (num >= 1000000) {
-      const m = (num / 1000000).toFixed(1)
-      return (m.endsWith('.0') ? m.slice(0, -2) : m) + 'M'
-    }
-    if (num >= 1000) {
-      return Math.round(num / 1000) + 'K'
-    }
-    return String(num)
-  }
-
   const castList = fullCast || (Array.isArray(film.cast) ? film.cast : [])
   const displayedCast = castList
 
@@ -545,6 +598,11 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
     return seen.size
   }
 
+  // نامزدی‌های Wikidata (P1411) شامل رشته‌هایی هم هست که برنده شده؛ اونا تو AWARDS
+  // میان، پس اینجا حذف می‌شن تا تکراری نباشن
+  const wonAwards = new Set((festivalAwards || []).map((a) => String(a.award || '').toLowerCase()))
+  const nominationsOnly = (wikidata?.nominations || []).filter((n) => !wonAwards.has(n.toLowerCase()))
+
   const fullCrew = [
     { label: 'Director', value: film.director },
     { label: 'Writer', value: film.screenwriter },
@@ -553,6 +611,13 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
     { label: 'Cinematography', value: film.cinematographer },
     { label: 'Country', value: film.country },
     { label: 'Filmed in', value: shootingLocation },
+    { label: 'Set in', value: wikidata?.setIn?.map((x) => x.label).join(', ') },
+    { label: 'Period', value: wikidata?.periods?.join(', ') },
+    { label: 'Color', value: wikidata?.color && wikidata.color !== 'color' ? wikidata.color : null },
+    // بودجه/فروش Wikidata فقط وقتی که بخش جزئیات (TMDB/OMDb) خودش عددی نداره؛
+    // وگرنه دو عدد متفاوت برای یه فیلم نشون داده می‌شد
+    { label: 'Budget', value: film.budget ? null : formatUsd(wikidata?.budget) },
+    { label: 'Box office', value: film.boxOffice || film.revenue ? null : formatUsd(wikidata?.boxOffice) },
     { label: 'Edition', value: film.editionType },
     { label: 'Runtime', value: film.runtime ? `${film.runtime} mins (${runtimeText})` : null },
   ].filter((item) => item.value)
@@ -589,6 +654,20 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
           </div>
           {film.originalTitle && film.originalTitle.trim() && film.originalTitle.trim() !== film.title.trim() && (
             <p className="cine-original-title-line">{film.originalTitle}</p>
+          )}
+          {wikidata?.faTitle && !sameFaTitle(wikidata.faTitle, film.title) && !sameFaTitle(wikidata.faTitle, film.originalTitle) && (
+            // زیر عنوان اصلی/اورجینال، هم‌تراز با اون‌ها (چپ)؛ فقط خود متن راست‌به‌چپه
+            <p className="cine-original-title-line cine-fa-title">
+              <bdi dir="rtl">
+                {wikidata.faWiki ? (
+                  <a href={wikidata.faWiki} target="_blank" rel="noopener noreferrer" title="ویکی‌پدیای فارسی">
+                    {wikidata.faTitle}
+                  </a>
+                ) : (
+                  wikidata.faTitle
+                )}
+              </bdi>
+            </p>
           )}
           {metaSubParts.length > 0 && (
             <p className="cine-subtitle">{metaSubParts.join(' | ')}</p>
@@ -845,9 +924,6 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
                     <span className="letterboxd-tag-label">Letterboxd</span>
                     <span className="letterboxd-tag-val">{letterboxdRating.toFixed(1)}</span>
                   </div>
-                  {formatVotesK(letterboxdVotes) && (
-                    <div className="letterboxd-badge-votes">{formatVotesK(letterboxdVotes)} ratings</div>
-                  )}
                 </a>
               )}
 
@@ -879,15 +955,29 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
                   <div className="imdb-badge-top">
                     <span className="imdb-pill">IMDb</span>
                     <span className="imdb-score-black">{film.rating.toFixed(1)}</span>
-                    <span className="imdb-denom">/ 10</span>
                   </div>
-                  {formatVotesK(film.imdbVotes) && (
-                    <div className="imdb-badge-votes">
-                      {formatVotesK(film.imdbVotes)} votes
-                    </div>
-                  )}
                 </a>
               )}
+
+              {/* لینک‌های Rotten Tomatoes / Metacritic / MUBI (از Wikidata) کنار امتیازها؛
+                  اگه امتیازشون (از OMDb) ثبت شده، عددشون هم نشون داده می‌شه */}
+              {(() => {
+                const links = wikidata?.links || {}
+                const rt = scores.rottenTomatoes && String(scores.rottenTomatoes).trim()
+                const mc = scores.metascore != null && String(scores.metascore).trim() !== '' ? Number(scores.metascore) : null
+                const mcTone = mc == null ? '' : mc >= 61 ? ' good' : mc >= 40 ? ' mixed' : ' bad'
+                const items = [
+                  links.rottenTomatoes && { key: 'rt', href: links.rottenTomatoes, name: 'Rotten Tomatoes', short: 'Rotten', value: rt, title: 'Rotten Tomatoes' },
+                  links.metacritic && { key: `mc${mcTone}`, href: links.metacritic, name: 'Metacritic', short: 'Meta', value: mc != null && !Number.isNaN(mc) ? String(mc) : null, title: 'Metacritic (Metascore)' },
+                  links.mubi && { key: 'mubi', href: links.mubi, name: 'MUBI', short: 'MUBI', value: typeof scores.mubiRating === 'number' ? scores.mubiRating.toFixed(1) : null, title: 'MUBI (average rating out of 5)' },
+                ].filter(Boolean)
+                return items.map((it) => (
+                  <a key={it.key} href={it.href} target="_blank" rel="noopener noreferrer" className={`ext-score-badge ${it.key}`} title={it.title}>
+                    <span className="ext-score-name">{it.value ? it.short : it.name}</span>
+                    {it.value && <span className="ext-score-val">{it.value}</span>}
+                  </a>
+                ))
+              })()}
 
               {(film.myRating > 0 || onRateFilm) && (
                 <div className="my-rating-box" title="My rating">
@@ -918,6 +1008,32 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
                   }.`}
               </p>
             </div>
+
+            {wikidata?.subjects?.length > 0 && (
+              <div className="cine-collection-box" style={{ padding: '10px 16px' }}>
+                <div className="cine-section-label">THEMES</div>
+                <div className="cine-wd-chips">
+                  {wikidata.subjects.map((t) => (
+                    <span key={t} className="cine-wd-chip">{t}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {nominationsOnly.length > 0 && (
+              <div className="cine-collection-box" style={{ padding: '10px 16px' }}>
+                <div className="cine-section-label">NOMINATIONS ({nominationsOnly.length})</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4, maxHeight: 200, overflowY: 'auto' }}>
+                  {nominationsOnly.map((n) => (
+                    <p key={n} style={{ margin: 0, fontSize: 13.5 }}>
+                      {n.startsWith('Academy Award') ? '🏆 ' : '• '}
+                      {n}
+                    </p>
+                  ))}
+                </div>
+              </div>
+            )}
+
 
             {festivalAwards.length > 0 && (
               <div className="cine-collection-box" style={{ padding: '10px 16px' }}>
