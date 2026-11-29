@@ -1307,7 +1307,14 @@ async function handleFetch(request, env, ctx) {
             }
           }
         }
-        if (updated.closet && updated.row && updated.shelf && updated.mediaType !== 'digital') {
+        // سقف ظرفیت فقط وقتی چک می‌شه که فیلم به این بخش بره یا تعداد نسخه‌هاش زیاد بشه؛
+        // ویرایش بقیه‌ی فیلد‌ها (امتیاز، عنوان، ...) تو بخشی که از قبل پُره نباید بلاک بشه.
+        const locationChanged =
+          String(updated.closet ?? '') !== String(existing.closet ?? '') ||
+          String(updated.row ?? '') !== String(existing.row ?? '') ||
+          String(updated.shelf ?? '') !== String(existing.shelf ?? '')
+        const copiesGrew = Number(updated.copies || 1) > Number(existing.copies || 1)
+        if (updated.closet && updated.row && updated.shelf && updated.mediaType !== 'digital' && (locationChanged || copiesGrew)) {
           const resCap = await db
             .prepare(
               'SELECT SUM(CASE WHEN COALESCE(copies, 1) <= 0 THEN 1 ELSE COALESCE(copies, 1) END) as total FROM films WHERE closet = ? AND row = ? AND shelf = ? AND id != ?'
