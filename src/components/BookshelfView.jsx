@@ -4,6 +4,7 @@ import { proxyImg } from '../utils/proxyImg.js'
 import { alphabetRange } from '../utils/shelfRange.js'
 import { useShelfZoom, useShelfTheme, MIN_SHELF_ZOOM, MAX_SHELF_ZOOM } from '../hooks/useShelfZoom.js'
 import SpineCase from './SpineCase.jsx'
+import { compareTitles } from '../utils/shelfOrder.js'
 import { useShelfHover } from '../hooks/useShelfHover.js'
 
 // زوم پایه: تو این زوم یه ردیف قفسه دقیقاً SLOTS_PER_ROW_AT_BASE جلد جا می‌گیره
@@ -11,12 +12,6 @@ const BASE_ZOOM = 0.8
 const SLOTS_PER_ROW_AT_BASE = 65
 const SPINE_GAP = 2
 const MIN_SPINE_W = 24
-
-function sortKey(title) {
-  return String(title || '')
-    .replace(/^the\s+/i, '')
-    .toLowerCase()
-}
 
 // صف پیش‌بارگذاری با هم‌زمانی محدود -- قبلاً یه بخش قفسه با هزاران عنوان
 // (مثل «Unassigned Shelf») باعث می‌شد صدها/هزاران new Image() هم‌زمان شلیک
@@ -198,7 +193,7 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
     return films
       .filter((f) => f.mediaType !== 'digital')
       .slice()
-      .sort((a, b) => sortKey(a.title).localeCompare(sortKey(b.title), undefined, { numeric: true }))
+      .sort(compareTitles)
   }, [films])
 
   const filteredFilms = useMemo(() => {
