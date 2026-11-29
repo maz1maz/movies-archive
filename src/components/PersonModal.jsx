@@ -619,11 +619,6 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
                     {slotIndex.get(film.id) ? ` #${slotLabel(slotIndex.get(film.id))}` : ''}
                   </span>
                 )}
-                {hasBluray && hasBluray(film) && (
-                  <span className="bluray-badge" title="Blu-ray copy also owned">
-                    <IconDisc width={11} height={11} /> BLU-RAY
-                  </span>
-                )}
                 {film.itemType === 'series' && <span className="person-series-badge">SERIES</span>}
               </div>
               <div className="person-film-meta">
