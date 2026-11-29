@@ -5,6 +5,7 @@ import { alphabetRange } from '../utils/shelfRange.js'
 import { useShelfZoom, useShelfTheme, MIN_SHELF_ZOOM, MAX_SHELF_ZOOM } from '../hooks/useShelfZoom.js'
 import SpineCase from './SpineCase.jsx'
 import { compareTitles } from '../utils/shelfOrder.js'
+import { sectionNumsFor } from '../utils/sectionCapacity.js'
 import { useShelfHover } from '../hooks/useShelfHover.js'
 
 // زوم پایه: تو این زوم یه ردیف قفسه دقیقاً SLOTS_PER_ROW_AT_BASE جلد جا می‌گیره
@@ -389,11 +390,12 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
                   return acc
                 }, {})
               ).map(([closetId, secs]) => {
-                const capOf = (sh) => (capacityFor ? capacityFor(sh) : 65)
+                const capOf = (sh) => (capacityFor ? capacityFor(closetId, sh) : 65)
                 const copiesOf = (sec) => sec.films.reduce((n, f) => n + Math.max(1, Number(f.copies) || 1), 0)
                 const closetCopies = secs.reduce((n, sec) => n + copiesOf(sec), 0)
-                // ظرفیت کل کمد: ۱۰ ردیف × ۳ بخش
-                const closetCap = Array.from({ length: 10 }).reduce((n) => n + capOf('1') + capOf('2') + capOf('3'), 0)
+                // ظرفیت کل کمد: ۱۰ ردیف × بخش‌های همون کمد (C5–C8 فقط S1/S2)
+                const closetShelves = sectionNumsFor(closetId)
+                const closetCap = 10 * closetShelves.reduce((n, sh) => n + capOf(sh), 0)
                 const firstFilm = secs[0].films[0]
                 const lastSec = secs[secs.length - 1]
                 const lastFilm = lastSec.films[lastSec.films.length - 1]
@@ -424,9 +426,9 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
                     </h3>
                     <div className="shelf-card-rows">
                       {rowsUsed.map((r) => (
-                        <div className="shelf-card-row" key={r}>
+                        <div className="shelf-card-row" key={r} style={{ gridTemplateColumns: `36px repeat(${closetShelves.length}, minmax(0, 1fr))` }}>
                           <span className="shelf-card-row-label">R{r}</span>
-                          {['1', '2', '3'].map((sh) => {
+                          {closetShelves.map((sh) => {
                             const sec = secAt(r, sh)
                             if (!sec) {
                               // موقع جست‌وجو، بخش بدون نتیجه خالی نیست — فقط جاش رو نگه می‌داریم
