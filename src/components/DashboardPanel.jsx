@@ -17,7 +17,6 @@ const DashboardWatchlistsPanel = lazy(() => import('./DashboardWatchlistsPanel.j
 const DashboardDuplicatesPanel = lazy(() => import('./DashboardDuplicatesPanel.jsx'))
 const DashboardLoanedPanel = lazy(() => import('./DashboardLoanedPanel.jsx'))
 const DashboardOrderListPanel = lazy(() => import('./DashboardOrderListPanel.jsx'))
-const DashboardRoadmapPanel = lazy(() => import('./DashboardRoadmapPanel.jsx'))
 const DashboardHealthPanel = lazy(() => import('./DashboardHealthPanel.jsx'))
 const DashboardAuditPanel = lazy(() => import('./DashboardAuditPanel.jsx'))
 const DashboardApiUsagePanel = lazy(() => import('./DashboardApiUsagePanel.jsx'))
@@ -46,7 +45,6 @@ const TABS = [
   { key: 'recommend', label: 'Tonight', icon: IconDice },
   { key: 'discover', label: 'Discover', icon: IconSparkles },
   { key: 'export', label: 'Export & Backup', icon: IconSave },
-  { key: 'roadmap', label: 'Roadmap', icon: IconSparkles },
 ]
 
 const LAST_TAB_KEY = 'cinefilm-dashboard-last-tab'
@@ -121,7 +119,6 @@ export default function DashboardPanel({ films, onBack, onOpenFilm, onOpenPerson
           {tab === 'recommend' && <DashboardRecommendPanel films={films} onOpenFilm={onOpenFilm} />}
           {tab === 'discover' && <DashboardDiscoverPanel films={films} onOpenFilm={onOpenFilm} onFilmsChanged={onFilmsChanged} />}
           {tab === 'export' && <DashboardExportPanel films={films} />}
-          {tab === 'roadmap' && <DashboardRoadmapPanel />}
         </Suspense>
           </>
         )}
