@@ -125,7 +125,9 @@ function suggestShelfSpot(existingFilms, title) {
       .filter((f) => f.mediaType !== 'digital' && String(f.closet) === loc.closet && String(f.row || '') === loc.row && String(f.shelf || '') === loc.shelf)
       .filter((f) => compareTitles(f, { title }) <= 0)
       .reduce((n, f) => n + Math.max(1, Number(f.copies) || 1), 0) + 1
-  return { ...loc, prev: prev?.title || null, next: next?.title || null, copiesHere, slot }
+  // بخش‌های قابل‌قبول: بخشِ قبلی یا بعدیِ الفبایی (روی مرز بین دو بخش هر دو درسته)
+  const sections = [prev, next].filter(Boolean).map((f) => `${f.closet}|${f.row || ''}|${f.shelf || ''}`)
+  return { ...loc, prev: prev?.title || null, next: next?.title || null, copiesHere, slot, sections }
 }
 
 const itemKind = (f) => (f.itemType === 'series' ? 'series' : 'movie')
@@ -533,12 +535,34 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
       )
       if (!ok) return
     }
+    // تغییر نام فیلمِ چیده‌شده: اگه جای الفبایی جدید تو یه بخش دیگه‌ست، جای تازه پیشنهاد و تأیید می‌شه
+    let renameSpot = null
+    if (
+      !isNew &&
+      form.mediaType === 'physical' &&
+      film.closet &&
+      form.title.trim() !== String(film.title || '').trim() &&
+      (isShelvedLetter(form.title) || isShelvedLetter(film.title)) &&
+      String(form.closet) === String(film.closet) &&
+      String(form.row || '') === String(film.row || '') &&
+      String(form.shelf || '') === String(film.shelf || '')
+    ) {
+      const others = (existingFilms || []).filter((f) => f.id !== film.id)
+      const sp = isShelvedLetter(form.title) ? suggestShelfSpot(others, form.title) : null
+      const here = `${film.closet}|${film.row || ''}|${film.shelf || ''}`
+      if (sp && !sp.sections.includes(here)) {
+        const ok = window.confirm(
+          `با تغییر نام، جای الفبایی این فیلم عوض می‌شود.\n\nجای فعلی: C${film.closet} · R${film.row || '–'} · S${film.shelf || '–'}\nجای جدید: C${sp.closet} · R${sp.row} · S${sp.shelf} · Slot ${sp.slot}\n${sp.prev ? `بعد از «${sp.prev}»` : ''}${sp.prev && sp.next ? ' و ' : ''}${sp.next ? `قبل از «${sp.next}»` : ''}\n\nبه جای جدید منتقل شود؟ (لغو = همان جای فعلی بماند)`
+        )
+        if (ok) renameSpot = sp
+      }
+    }
     const patch = {
       title: form.title,
       originalTitle: form.originalTitle,
-      closet: spot ? spot.closet : form.closet,
-      shelf: spot ? spot.shelf : form.shelf,
-      row: spot ? spot.row : form.row,
+      closet: renameSpot ? renameSpot.closet : spot ? spot.closet : form.closet,
+      shelf: renameSpot ? renameSpot.shelf : spot ? spot.shelf : form.shelf,
+      row: renameSpot ? renameSpot.row : spot ? spot.row : form.row,
       year: form.year !== '' ? parseInt(form.year, 10) : undefined,
       director: form.director || undefined,
       producer: form.producer || undefined,
