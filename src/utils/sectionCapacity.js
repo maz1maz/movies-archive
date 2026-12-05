@@ -19,3 +19,17 @@ export function sectionCapacity(closet, shelf) {
 // فعلاً محدودیت ظرفیت خاموشه (جابه‌جایی/ذخیره بلاک نمی‌شه؛ فقط عدد ظرفیت نشون داده می‌شه).
 // برای روشن‌کردن دوباره true کن (و ENFORCE_SECTION_CAPACITY تو server/worker.js).
 export const ENFORCE_SECTION_CAPACITY = false
+
+// حروفی که قفسه‌هاشون چیده شده: فیلم فیزیکی این حروف باید حتماً جا داشته باشه
+// (سرور هم همین رو چک می‌کنه — SHELVED_LETTERS تو server/worker.js). حرف تازه‌ای که چیده شد اضافه کن.
+export const SHELVED_LETTERS = new Set(['#', 'A', 'C', 'L', 'T'])
+export function shelfLetterOf(title) {
+  const k = String(title || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/^the\s+/, '')
+  const ch = k.charAt(0).toUpperCase()
+  return ch >= 'A' && ch <= 'Z' ? ch : '#'
+}
+export const isShelvedLetter = (title) => SHELVED_LETTERS.has(shelfLetterOf(title))

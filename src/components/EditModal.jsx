@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { compareTitles, shelfSlotOf, slotLabel } from '../utils/shelfOrder.js'
+import { isShelvedLetter, shelfLetterOf } from '../utils/sectionCapacity.js'
 import { IconClose, IconSave, IconSearch, IconLink } from './icons.jsx'
 import StarRating from './StarRating.jsx'
 import { normalizeDriveValue } from '../utils/driveDisplay.js'
@@ -108,10 +109,9 @@ function suggestShelfSpot(existingFilms, title) {
   if (!title || !Array.isArray(existingFilms)) return null
   const shelved = existingFilms
     .filter((f) => f.mediaType !== 'digital' && f.closet)
-    .sort((a, b) => shelfSortKey(a.title).localeCompare(shelfSortKey(b.title), undefined, { numeric: true }))
+    .sort(compareTitles)
   if (!shelved.length) return null
-  const key = shelfSortKey(title)
-  const idx = shelved.findIndex((f) => shelfSortKey(f.title).localeCompare(key, undefined, { numeric: true }) > 0)
+  const idx = shelved.findIndex((f) => compareTitles(f, { title }) > 0)
   const prev = idx === -1 ? shelved[shelved.length - 1] : idx > 0 ? shelved[idx - 1] : null
   const next = idx === -1 ? null : shelved[idx]
   const anchor = prev || next
@@ -493,12 +493,25 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
       setConfirmingMove(true)
       return
     }
+    // فیلم فیزیکی حروف چیده‌شده باید جا داشته باشه: اگه انتخاب نشده، جای الفبایی پیشنهاد می‌شه و تأیید می‌گیریم
+    let spot = null
+    if (form.mediaType === 'physical' && isShelvedLetter(form.title) && !(form.closet && form.row && form.shelf)) {
+      spot = suggestShelfSpot(existingFilms, form.title)
+      if (!spot) {
+        window.alert(`Films starting with "${shelfLetterOf(form.title)}" are already shelved — choose Closet, Row and Section before saving.`)
+        return
+      }
+      const ok = window.confirm(
+        `این فیلم جا ندارد و حرفش (${shelfLetterOf(form.title)}) چیده شده است.\n\nجای پیشنهادی: Closet ${spot.closet} · Row ${spot.row} · Section ${spot.shelf} · Slot ${spot.slot}\n${spot.prev ? `بعد از «${spot.prev}»` : ''}${spot.prev && spot.next ? ' و ' : ''}${spot.next ? `قبل از «${spot.next}»` : ''}\n\nتأیید می‌کنی؟`
+      )
+      if (!ok) return
+    }
     const patch = {
       title: form.title,
       originalTitle: form.originalTitle,
-      closet: form.closet,
-      shelf: form.shelf,
-      row: form.row,
+      closet: spot ? spot.closet : form.closet,
+      shelf: spot ? spot.shelf : form.shelf,
+      row: spot ? spot.row : form.row,
       year: form.year !== '' ? parseInt(form.year, 10) : undefined,
       director: form.director || undefined,
       producer: form.producer || undefined,
