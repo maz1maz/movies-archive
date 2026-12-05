@@ -343,6 +343,32 @@ async function handleFetch(request, env, ctx) {
       return s === '1' ? 40 : s === '2' ? 30 : 0
     }
 
+    // ---- حروفی که قفسه‌هاشون چیده شده: فیلم فیزیکی این حروف بدون جا (کمد/ردیف/سکشن) ذخیره نمی‌شه ----
+    // وقتی حرف تازه‌ای چیده شد، به این فهرست اضافه‌ش کن.
+    const SHELVED_LETTERS = new Set(['#', 'A', 'C', 'L', 'T'])
+    const shelfLetterOf = (title) => {
+      const k = String(title || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/^the\s+/, '')
+      const ch = k.charAt(0).toUpperCase()
+      return ch >= 'A' && ch <= 'Z' ? ch : '#'
+    }
+    const needsLocation = (film) => {
+      if (!film || film.mediaType === 'digital') return false
+      if (!SHELVED_LETTERS.has(shelfLetterOf(film.title))) return false
+      return !(film.closet && film.row && film.shelf)
+    }
+    const locationRequiredError = (film) =>
+      json(
+        {
+          error: `Location required: films starting with "${shelfLetterOf(film.title)}" are already shelved. Choose closet, row and section before saving "${film.title}".`,
+        },
+        400,
+        corsHeaders
+      )
+
     // ---- API usage counter (برای هشدار نزدیک شدن به quota روزانه‌ی OMDb) ----
     const bumpApiUsage = async (service) => {
       try {
@@ -1245,6 +1271,7 @@ async function handleFetch(request, env, ctx) {
           year: body.year ? parseInt(body.year, 10) : null,
           runtime: body.runtime ? parseInt(body.runtime, 10) : null,
         }
+        if (needsLocation(film)) return locationRequiredError(film)
         try {
           film = await enrichFilm(film, key, () => bumpApiUsage('omdb'))
         } catch {}
@@ -1311,6 +1338,7 @@ async function handleFetch(request, env, ctx) {
             }
           }
         }
+        if (needsLocation(updated)) return locationRequiredError(updated)
         // سقف ظرفیت فقط وقتی چک می‌شه که فیلم به این بخش بره یا تعداد نسخه‌هاش زیاد بشه؛
         // ویرایش بقیه‌ی فیلد‌ها (امتیاز، عنوان، ...) تو بخشی که از قبل پُره نباید بلاک بشه.
         const locationChanged =
@@ -3705,6 +3733,29 @@ async function handleFetch(request, env, ctx) {
           })
         }
 
+        // جای الفبایی پیشنهادی برای فیلم فیزیکی حرف‌های چیده‌شده: بخشِ همسایه‌ی الفبایی (از فیلم‌های قفسه‌دار آرشیو)
+        const sortKeyOf = (t) =>
+          String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^the\s+/, '')
+        const shelvedSorted = archive
+          .map(({ film: a }) => a)
+          .filter((a) => a.mediaType !== 'digital' && a.closet && a.row && a.shelf && SHELVED_LETTERS.has(shelfLetterOf(a.title)))
+          .sort((a, b) => (sortKeyOf(a.title) < sortKeyOf(b.title) ? -1 : sortKeyOf(a.title) > sortKeyOf(b.title) ? 1 : 0))
+        const spotFor = (title) => {
+          if (!shelvedSorted.length) return null
+          const k = sortKeyOf(title)
+          let idx = shelvedSorted.findIndex((a) => sortKeyOf(a.title) > k)
+          const prev = idx === -1 ? shelvedSorted[shelvedSorted.length - 1] : idx > 0 ? shelvedSorted[idx - 1] : null
+          const next = idx === -1 ? null : shelvedSorted[idx]
+          const same = [prev, next].filter((x) => x && shelfLetterOf(x.title) === shelfLetterOf(title))
+          const anchor = same[0] || prev || next
+          const loc = { closet: String(anchor.closet), row: String(anchor.row), shelf: String(anchor.shelf) }
+          const slot =
+            shelvedSorted
+              .filter((a) => String(a.closet) === loc.closet && String(a.row) === loc.row && String(a.shelf) === loc.shelf && sortKeyOf(a.title) <= k)
+              .reduce((n, a) => n + Math.max(1, Number(a.copies) || 1), 0) + 1
+          return { ...loc, slot }
+        }
+
         // ---- ?preview=1: هیچی ذخیره نمی‌شه؛ ردیف‌هایی که شبیه فیلمی تو آرشیو
         // هستن با مشابه‌هاشون برمی‌گردن تا کاربر قبل از ایمپورت تصمیم بگیره ----
         if (url.searchParams.get('preview') === '1') {
@@ -3738,7 +3789,15 @@ async function handleFetch(request, env, ctx) {
               })),
             })
           })
-          return json({ count: imported.length, flagged, newCount: imported.length - flagged.length }, 200, corsHeaders)
+          const placements = []
+          imported.forEach((f, index) => {
+            if (!needsLocation(f)) return
+            const exact = exactMatchFor(f)
+            if (exact) return // با رکورد موجود ادغام می‌شه
+            const spot = spotFor(f.title)
+            if (spot) placements.push({ index, title: f.title, ...spot })
+          })
+          return json({ count: imported.length, flagged, newCount: imported.length - flagged.length, placements }, 200, corsHeaders)
         }
 
         // تصمیم‌های کاربر از پنجره‌ی پیش‌نمایش: { [index]: {action:'merge',targetId} | {action:'new'} | {action:'skip'} }
@@ -3759,6 +3818,7 @@ async function handleFetch(request, env, ctx) {
         let added = 0
         let updated = 0
         let skipped = 0
+        const skippedNoLocation = [] // فیلم‌های حرف‌های چیده‌شده که جا نداشتن
         const newlyAddedIds = []
         for (const [index, f] of imported.entries()) {
           // تطبیق فقط با عنوان کافی نیست: باعث می‌شد فیلم دیجیتال هم‌نامِ یه
@@ -3769,6 +3829,19 @@ async function handleFetch(request, env, ctx) {
           if (decision?.action === 'skip') {
             skipped++
             continue
+          }
+          if (decision?.action !== 'merge' && needsLocation(f)) {
+            // با تأیید کاربر (autoPlace) جای الفبایی پیشنهادی ثبت می‌شه؛ وگرنه ردیف وارد نمی‌شه
+            const spot = form.get('autoPlace') === '1' ? spotFor(f.title) : null
+            if (spot) {
+              f.closet = spot.closet
+              f.row = spot.row
+              f.shelf = spot.shelf
+            } else {
+              skipped++
+              skippedNoLocation.push(f.title)
+              continue
+            }
           }
           let existing = null
           if (decision?.action === 'merge' && decision.targetId) {
@@ -3830,7 +3903,7 @@ async function handleFetch(request, env, ctx) {
           }
         }
 
-        return json({ count: imported.length, added, updated, skipped, enriched, addedIds: newlyAddedIds }, 200, corsHeaders)
+        return json({ count: imported.length, added, updated, skipped, skippedNoLocation, enriched, addedIds: newlyAddedIds }, 200, corsHeaders)
       }
 
       // ---- GET /api/export/full (admin) — کل دیتابیس (همه‌ی جدول‌ها) برای مهاجرت.

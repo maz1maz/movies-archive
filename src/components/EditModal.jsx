@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { compareTitles, shelfSlotOf, slotLabel } from '../utils/shelfOrder.js'
+import { isShelvedLetter, shelfLetterOf } from '../utils/sectionCapacity.js'
 import { IconClose, IconSave, IconSearch, IconLink } from './icons.jsx'
 import StarRating from './StarRating.jsx'
 import { normalizeDriveValue } from '../utils/driveDisplay.js'
@@ -108,10 +109,9 @@ function suggestShelfSpot(existingFilms, title) {
   if (!title || !Array.isArray(existingFilms)) return null
   const shelved = existingFilms
     .filter((f) => f.mediaType !== 'digital' && f.closet)
-    .sort((a, b) => shelfSortKey(a.title).localeCompare(shelfSortKey(b.title), undefined, { numeric: true }))
+    .sort(compareTitles)
   if (!shelved.length) return null
-  const key = shelfSortKey(title)
-  const idx = shelved.findIndex((f) => shelfSortKey(f.title).localeCompare(key, undefined, { numeric: true }) > 0)
+  const idx = shelved.findIndex((f) => compareTitles(f, { title }) > 0)
   const prev = idx === -1 ? shelved[shelved.length - 1] : idx > 0 ? shelved[idx - 1] : null
   const next = idx === -1 ? null : shelved[idx]
   const anchor = prev || next
@@ -125,7 +125,9 @@ function suggestShelfSpot(existingFilms, title) {
       .filter((f) => f.mediaType !== 'digital' && String(f.closet) === loc.closet && String(f.row || '') === loc.row && String(f.shelf || '') === loc.shelf)
       .filter((f) => compareTitles(f, { title }) <= 0)
       .reduce((n, f) => n + Math.max(1, Number(f.copies) || 1), 0) + 1
-  return { ...loc, prev: prev?.title || null, next: next?.title || null, copiesHere, slot }
+  // بخش‌های قابل‌قبول: بخشِ قبلی یا بعدیِ الفبایی (روی مرز بین دو بخش هر دو درسته)
+  const sections = [prev, next].filter(Boolean).map((f) => `${f.closet}|${f.row || ''}|${f.shelf || ''}`)
+  return { ...loc, prev: prev?.title || null, next: next?.title || null, copiesHere, slot, sections }
 }
 
 const itemKind = (f) => (f.itemType === 'series' ? 'series' : 'movie')
@@ -474,6 +476,33 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
   })()
   useEffect(() => setConfirmingMove(false), [form.title])
 
+  // فیلم فیزیکی جدیدِ حرف‌های چیده‌شده: جای الفبایی خودکار تو فرم پر می‌شه (قابل‌تغییر).
+  // اگه عنوان عوض شد و کاربر جا رو دستی عوض نکرده بود، جا هم دوباره حساب می‌شه.
+  const autoSpotRef = useRef(null)
+  const autoSpot = (() => {
+    if (!isNew || form.mediaType !== 'physical' || !isShelvedLetter(form.title)) return null
+    return suggestShelfSpot(existingFilms, form.title)
+  })()
+  useEffect(() => {
+    const last = autoSpotRef.current
+    const untouched = !form.closet && !form.row && !form.shelf
+    const sameAsLastAuto = last && form.closet === last.closet && form.row === last.row && form.shelf === last.shelf
+    if (!autoSpot) {
+      if (sameAsLastAuto) {
+        autoSpotRef.current = null
+        setForm((prev) => ({ ...prev, closet: '', row: '', shelf: '' }))
+      }
+      return
+    }
+    if (untouched || sameAsLastAuto) {
+      autoSpotRef.current = { closet: autoSpot.closet, row: autoSpot.row, shelf: autoSpot.shelf }
+      setForm((prev) => ({ ...prev, closet: autoSpot.closet, row: autoSpot.row, shelf: autoSpot.shelf }))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSpot?.closet, autoSpot?.row, autoSpot?.shelf, autoSpot?.slot])
+  const autoSpotActive =
+    autoSpot && autoSpotRef.current && form.closet === autoSpotRef.current.closet && form.row === autoSpotRef.current.row && form.shelf === autoSpotRef.current.shelf
+
   const sameFormatOf = (f) => (f.mediaType === 'digital' ? 'digital' : 'physical') === form.mediaType
   // نسخه‌ی هم‌فرمتی که از قبل تو آرشیوه — افزودن دوباره‌ش تکراری می‌سازه
   const sameFormatDuplicate = isNew && duplicateWarning ? duplicateWarning.find(sameFormatOf) : null
@@ -493,12 +522,47 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
       setConfirmingMove(true)
       return
     }
+    // فیلم فیزیکی حروف چیده‌شده باید جا داشته باشه: اگه انتخاب نشده، جای الفبایی پیشنهاد می‌شه و تأیید می‌گیریم
+    let spot = null
+    if (form.mediaType === 'physical' && isShelvedLetter(form.title) && !(form.closet && form.row && form.shelf)) {
+      spot = suggestShelfSpot(existingFilms, form.title)
+      if (!spot) {
+        window.alert(`Films starting with "${shelfLetterOf(form.title)}" are already shelved — choose Closet, Row and Section before saving.`)
+        return
+      }
+      const ok = window.confirm(
+        `این فیلم جا ندارد و حرفش (${shelfLetterOf(form.title)}) چیده شده است.\n\nجای پیشنهادی: Closet ${spot.closet} · Row ${spot.row} · Section ${spot.shelf} · Slot ${spot.slot}\n${spot.prev ? `بعد از «${spot.prev}»` : ''}${spot.prev && spot.next ? ' و ' : ''}${spot.next ? `قبل از «${spot.next}»` : ''}\n\nتأیید می‌کنی؟`
+      )
+      if (!ok) return
+    }
+    // تغییر نام فیلمِ چیده‌شده: اگه جای الفبایی جدید تو یه بخش دیگه‌ست، جای تازه پیشنهاد و تأیید می‌شه
+    let renameSpot = null
+    if (
+      !isNew &&
+      form.mediaType === 'physical' &&
+      film.closet &&
+      form.title.trim() !== String(film.title || '').trim() &&
+      (isShelvedLetter(form.title) || isShelvedLetter(film.title)) &&
+      String(form.closet) === String(film.closet) &&
+      String(form.row || '') === String(film.row || '') &&
+      String(form.shelf || '') === String(film.shelf || '')
+    ) {
+      const others = (existingFilms || []).filter((f) => f.id !== film.id)
+      const sp = isShelvedLetter(form.title) ? suggestShelfSpot(others, form.title) : null
+      const here = `${film.closet}|${film.row || ''}|${film.shelf || ''}`
+      if (sp && !sp.sections.includes(here)) {
+        const ok = window.confirm(
+          `با تغییر نام، جای الفبایی این فیلم عوض می‌شود.\n\nجای فعلی: C${film.closet} · R${film.row || '–'} · S${film.shelf || '–'}\nجای جدید: C${sp.closet} · R${sp.row} · S${sp.shelf} · Slot ${sp.slot}\n${sp.prev ? `بعد از «${sp.prev}»` : ''}${sp.prev && sp.next ? ' و ' : ''}${sp.next ? `قبل از «${sp.next}»` : ''}\n\nبه جای جدید منتقل شود؟ (لغو = همان جای فعلی بماند)`
+        )
+        if (ok) renameSpot = sp
+      }
+    }
     const patch = {
       title: form.title,
       originalTitle: form.originalTitle,
-      closet: form.closet,
-      shelf: form.shelf,
-      row: form.row,
+      closet: renameSpot ? renameSpot.closet : spot ? spot.closet : form.closet,
+      shelf: renameSpot ? renameSpot.shelf : spot ? spot.shelf : form.shelf,
+      row: renameSpot ? renameSpot.row : spot ? spot.row : form.row,
       year: form.year !== '' ? parseInt(form.year, 10) : undefined,
       director: form.director || undefined,
       producer: form.producer || undefined,
@@ -905,6 +969,19 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
                   </div>
                 )
               })()}
+              {autoSpotActive && (
+                <div className="edit-field full shelf-spot-suggest">
+                  <span>
+                    📍 Auto-placed: <strong>C{autoSpot.closet} · R{autoSpot.row} · S{autoSpot.shelf} · Slot {autoSpot.slot}</strong>
+                    {autoSpot.prev && autoSpot.next
+                      ? ` — between “${autoSpot.prev}” and “${autoSpot.next}”`
+                      : autoSpot.prev
+                      ? ` — after “${autoSpot.prev}”`
+                      : ` — before “${autoSpot.next}”`}
+                    <span className="shelf-spot-count"> · change the fields below if you want another spot</span>
+                  </span>
+                </div>
+              )}
               <label className="edit-field">
                 <span>Closet</span>
                 <select className="select" value={form.closet} onChange={set('closet')}>
