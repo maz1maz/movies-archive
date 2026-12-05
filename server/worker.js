@@ -345,7 +345,7 @@ async function handleFetch(request, env, ctx) {
 
     // ---- حروفی که قفسه‌هاشون چیده شده: فیلم فیزیکی این حروف بدون جا (کمد/ردیف/سکشن) ذخیره نمی‌شه ----
     // وقتی حرف تازه‌ای چیده شد، به این فهرست اضافه‌ش کن.
-    const SHELVED_LETTERS = new Set(['#', 'A', 'C', 'L', 'T'])
+    const SHELVED_LETTERS = new Set(['#', 'A', 'B', 'C', 'L', 'T'])
     const shelfLetterOf = (title) => {
       const k = String(title || '')
         .normalize('NFD')
