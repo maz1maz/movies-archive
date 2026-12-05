@@ -273,7 +273,7 @@ export default function FilmCard({ film, onSelect, onToggleWatch, hasBluray, has
                 <span>C{film.closet || '–'}</span>
                 <span>R{film.row || '–'}</span>
                 <span>S{film.shelf || '–'}</span>
-                {slot ? <span className="card-location-slot">#{slot}</span> : null}
+                {slot ? <span className="card-location-slot">{slot}</span> : null}
               </>
             )}
           </p>
