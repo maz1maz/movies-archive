@@ -278,7 +278,8 @@ export default function FilmCard({ film, onSelect, onToggleWatch, hasBluray, has
             )}
           </p>
         )}
-        {film.myRating > 0 && <StarRating value={film.myRating} size={13} />}
+        {/* ردیف ستاره همیشه جا داره (حتی بدون امتیاز) تا خط «جای فیلم» تو همه‌ی کارت‌ها هم‌تراز بمونه */}
+        <div className="card-stars">{film.myRating > 0 && <StarRating value={film.myRating} size={13} />}</div>
       </div>
     </button>
   )
