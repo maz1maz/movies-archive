@@ -12144,9 +12144,9 @@ a.cine-collection-poster-btn {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
   margin: 6px 0 2px;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.3px;
   color: var(--text, #fff);
@@ -12156,6 +12156,6 @@ a.cine-collection-poster-btn {
   margin-left: 2px;
   padding-left: 8px;
   border-left: 2px solid var(--muted, rgba(255, 255, 255, 0.35));
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 800;
 }
