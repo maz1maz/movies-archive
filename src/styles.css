@@ -12154,10 +12154,8 @@ a.cine-collection-poster-btn {
 .card-location svg { flex: 0 0 auto; opacity: 0.8; }
 .card-location-slot {
   margin-left: 2px;
-  padding: 1px 8px;
-  border-radius: 6px;
-  background: var(--accent, #e0b43c);
-  color: #15120a;
+  padding-left: 8px;
+  border-left: 2px solid var(--muted, rgba(255, 255, 255, 0.35));
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 800;
 }
