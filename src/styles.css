@@ -12159,3 +12159,9 @@ a.cine-collection-poster-btn {
   font-size: 12px;
   font-weight: 800;
 }
+
+/* هم‌ترازی: ردیف ستاره جای ثابت داره و خط جای فیلم همیشه یه‌جاست */
+.card-stars { min-height: 17px; margin-top: 2px; }
+.card-location { min-height: 20px; font-variant-numeric: tabular-nums; }
+.card-location-slot { min-width: 2ch; }
+.card-title, .card-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
