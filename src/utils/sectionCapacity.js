@@ -22,7 +22,7 @@ export const ENFORCE_SECTION_CAPACITY = false
 
 // حروفی که قفسه‌هاشون چیده شده: فیلم فیزیکی این حروف باید حتماً جا داشته باشه
 // (سرور هم همین رو چک می‌کنه — SHELVED_LETTERS تو server/worker.js). حرف تازه‌ای که چیده شد اضافه کن.
-export const SHELVED_LETTERS = new Set(['#', 'A', 'C', 'L', 'T'])
+export const SHELVED_LETTERS = new Set(['#', 'A', 'B', 'C', 'L', 'T'])
 export function shelfLetterOf(title) {
   const k = String(title || '')
     .normalize('NFD')
