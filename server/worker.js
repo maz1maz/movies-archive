@@ -3733,6 +3733,29 @@ async function handleFetch(request, env, ctx) {
           })
         }
 
+        // جای الفبایی پیشنهادی برای فیلم فیزیکی حرف‌های چیده‌شده: بخشِ همسایه‌ی الفبایی (از فیلم‌های قفسه‌دار آرشیو)
+        const sortKeyOf = (t) =>
+          String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^the\s+/, '')
+        const shelvedSorted = archive
+          .map(({ film: a }) => a)
+          .filter((a) => a.mediaType !== 'digital' && a.closet && a.row && a.shelf && SHELVED_LETTERS.has(shelfLetterOf(a.title)))
+          .sort((a, b) => (sortKeyOf(a.title) < sortKeyOf(b.title) ? -1 : sortKeyOf(a.title) > sortKeyOf(b.title) ? 1 : 0))
+        const spotFor = (title) => {
+          if (!shelvedSorted.length) return null
+          const k = sortKeyOf(title)
+          let idx = shelvedSorted.findIndex((a) => sortKeyOf(a.title) > k)
+          const prev = idx === -1 ? shelvedSorted[shelvedSorted.length - 1] : idx > 0 ? shelvedSorted[idx - 1] : null
+          const next = idx === -1 ? null : shelvedSorted[idx]
+          const same = [prev, next].filter((x) => x && shelfLetterOf(x.title) === shelfLetterOf(title))
+          const anchor = same[0] || prev || next
+          const loc = { closet: String(anchor.closet), row: String(anchor.row), shelf: String(anchor.shelf) }
+          const slot =
+            shelvedSorted
+              .filter((a) => String(a.closet) === loc.closet && String(a.row) === loc.row && String(a.shelf) === loc.shelf && sortKeyOf(a.title) <= k)
+              .reduce((n, a) => n + Math.max(1, Number(a.copies) || 1), 0) + 1
+          return { ...loc, slot }
+        }
+
         // ---- ?preview=1: هیچی ذخیره نمی‌شه؛ ردیف‌هایی که شبیه فیلمی تو آرشیو
         // هستن با مشابه‌هاشون برمی‌گردن تا کاربر قبل از ایمپورت تصمیم بگیره ----
         if (url.searchParams.get('preview') === '1') {
@@ -3766,7 +3789,15 @@ async function handleFetch(request, env, ctx) {
               })),
             })
           })
-          return json({ count: imported.length, flagged, newCount: imported.length - flagged.length }, 200, corsHeaders)
+          const placements = []
+          imported.forEach((f, index) => {
+            if (!needsLocation(f)) return
+            const exact = exactMatchFor(f)
+            if (exact) return // با رکورد موجود ادغام می‌شه
+            const spot = spotFor(f.title)
+            if (spot) placements.push({ index, title: f.title, ...spot })
+          })
+          return json({ count: imported.length, flagged, newCount: imported.length - flagged.length, placements }, 200, corsHeaders)
         }
 
         // تصمیم‌های کاربر از پنجره‌ی پیش‌نمایش: { [index]: {action:'merge',targetId} | {action:'new'} | {action:'skip'} }
@@ -3800,9 +3831,17 @@ async function handleFetch(request, env, ctx) {
             continue
           }
           if (decision?.action !== 'merge' && needsLocation(f)) {
-            skipped++
-            skippedNoLocation.push(f.title)
-            continue
+            // با تأیید کاربر (autoPlace) جای الفبایی پیشنهادی ثبت می‌شه؛ وگرنه ردیف وارد نمی‌شه
+            const spot = form.get('autoPlace') === '1' ? spotFor(f.title) : null
+            if (spot) {
+              f.closet = spot.closet
+              f.row = spot.row
+              f.shelf = spot.shelf
+            } else {
+              skipped++
+              skippedNoLocation.push(f.title)
+              continue
+            }
           }
           let existing = null
           if (decision?.action === 'merge' && decision.targetId) {

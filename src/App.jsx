@@ -504,6 +504,20 @@ export default function App() {
       const res = await fetch('/api/import?preview=1', { method: 'POST', body: fd })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'import failed')
+      // فیلم‌های حرف‌های چیده‌شده که جا ندارن: جای الفبایی پیشنهادی رو نشون می‌دیم و تأیید می‌گیریم
+      importAutoPlaceRef.current = false
+      if (data.placements?.length) {
+        const lines = data.placements
+          .slice(0, 15)
+          .map((p) => `• ${p.title} → C${p.closet} · R${p.row} · S${p.shelf} · Slot ${p.slot}`)
+          .join('\n')
+        const more = data.placements.length > 15 ? `\n… و ${data.placements.length - 15} مورد دیگر` : ''
+        const ok = window.confirm(
+          `${data.placements.length} فیلم از حرف‌های چیده‌شده جا ندارند. جای الفبایی پیشنهادی:\n\n${lines}${more}\n\nهمین جاها ثبت شود؟ (لغو = ایمپورت انجام نمی‌شود)`
+        )
+        if (!ok) return
+        importAutoPlaceRef.current = true
+      }
       if (data.flagged?.length) {
         setImportReview({ file, flagged: data.flagged, count: data.count, newCount: data.newCount })
         return
@@ -515,10 +529,12 @@ export default function App() {
     runImport(file, {})
   }
 
+  const importAutoPlaceRef = useRef(false)
   const runImport = async (file, decisions) => {
     const fd = new FormData()
     fd.append('file', file)
     fd.append('decisions', JSON.stringify(decisions))
+    if (importAutoPlaceRef.current) fd.append('autoPlace', '1')
     showToast('Importing Excel file…')
     try {
       const res = await fetch('/api/import', { method: 'POST', body: fd })
@@ -539,6 +555,7 @@ export default function App() {
       showToast(
         `Imported: ${data.added} new, ${data.updated} updated` +
           (data.skipped ? `, ${data.skipped} skipped` : '') +
+          (data.skippedNoLocation?.length ? ` (${data.skippedNoLocation.length} without a location)` : '') +
           (data.enriched ? `, ${data.enriched} auto-enriched from OMDb` : '') +
           (total != null ? ` — ${total} films total` : ''),
         7000

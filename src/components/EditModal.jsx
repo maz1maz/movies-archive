@@ -474,6 +474,33 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
   })()
   useEffect(() => setConfirmingMove(false), [form.title])
 
+  // فیلم فیزیکی جدیدِ حرف‌های چیده‌شده: جای الفبایی خودکار تو فرم پر می‌شه (قابل‌تغییر).
+  // اگه عنوان عوض شد و کاربر جا رو دستی عوض نکرده بود، جا هم دوباره حساب می‌شه.
+  const autoSpotRef = useRef(null)
+  const autoSpot = (() => {
+    if (!isNew || form.mediaType !== 'physical' || !isShelvedLetter(form.title)) return null
+    return suggestShelfSpot(existingFilms, form.title)
+  })()
+  useEffect(() => {
+    const last = autoSpotRef.current
+    const untouched = !form.closet && !form.row && !form.shelf
+    const sameAsLastAuto = last && form.closet === last.closet && form.row === last.row && form.shelf === last.shelf
+    if (!autoSpot) {
+      if (sameAsLastAuto) {
+        autoSpotRef.current = null
+        setForm((prev) => ({ ...prev, closet: '', row: '', shelf: '' }))
+      }
+      return
+    }
+    if (untouched || sameAsLastAuto) {
+      autoSpotRef.current = { closet: autoSpot.closet, row: autoSpot.row, shelf: autoSpot.shelf }
+      setForm((prev) => ({ ...prev, closet: autoSpot.closet, row: autoSpot.row, shelf: autoSpot.shelf }))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSpot?.closet, autoSpot?.row, autoSpot?.shelf, autoSpot?.slot])
+  const autoSpotActive =
+    autoSpot && autoSpotRef.current && form.closet === autoSpotRef.current.closet && form.row === autoSpotRef.current.row && form.shelf === autoSpotRef.current.shelf
+
   const sameFormatOf = (f) => (f.mediaType === 'digital' ? 'digital' : 'physical') === form.mediaType
   // نسخه‌ی هم‌فرمتی که از قبل تو آرشیوه — افزودن دوباره‌ش تکراری می‌سازه
   const sameFormatDuplicate = isNew && duplicateWarning ? duplicateWarning.find(sameFormatOf) : null
@@ -918,6 +945,19 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
                   </div>
                 )
               })()}
+              {autoSpotActive && (
+                <div className="edit-field full shelf-spot-suggest">
+                  <span>
+                    📍 Auto-placed: <strong>C{autoSpot.closet} · R{autoSpot.row} · S{autoSpot.shelf} · Slot {autoSpot.slot}</strong>
+                    {autoSpot.prev && autoSpot.next
+                      ? ` — between “${autoSpot.prev}” and “${autoSpot.next}”`
+                      : autoSpot.prev
+                      ? ` — after “${autoSpot.prev}”`
+                      : ` — before “${autoSpot.next}”`}
+                    <span className="shelf-spot-count"> · change the fields below if you want another spot</span>
+                  </span>
+                </div>
+              )}
               <label className="edit-field">
                 <span>Closet</span>
                 <select className="select" value={form.closet} onChange={set('closet')}>
