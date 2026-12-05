@@ -12138,3 +12138,26 @@ a.cine-collection-poster-btn {
   .pa-row { grid-template-columns: 16px 1fr 40px; }
   .pa-range, .pa-bar-track { display: none; }
 }
+
+/* جای فیلم (C/R/S + شماره‌ی اسلات) زیر عنوان کارت: درشت و خوانا */
+.card-location {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 2px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  color: var(--text, #fff);
+}
+.card-location svg { flex: 0 0 auto; opacity: 0.8; }
+.card-location-slot {
+  margin-left: 2px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--accent, #e0b43c);
+  color: #15120a;
+  font-size: 14px;
+  font-weight: 900;
+}

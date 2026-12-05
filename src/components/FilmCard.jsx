@@ -214,10 +214,6 @@ export default function FilmCard({ film, onSelect, onToggleWatch, hasBluray, has
                 <IconClapper width={11} height={11} /> DIGITAL
               </span>
             )}
-            <span className="location-badge">
-              <IconPin width={11} height={11} />{' '}
-              {isDigital ? driveDisplay : `C${film.closet || '–'} R${film.row || '–'} S${film.shelf || '–'}${slot ? ` #${slot}` : ''}`}
-            </span>
           </div>
         )}
         {!hasLocation && hasDigital && (
@@ -266,6 +262,22 @@ export default function FilmCard({ film, onSelect, onToggleWatch, hasBluray, has
             <span className="edition-type-tag"> · {film.editionType}</span>
           )}
         </p>
+        {hasLocation && (
+          // جای فیلم (کمد، ردیف، سکشن، اسلات) زیر عنوان، با فونت درشت‌تر و خوانا
+          <p className="card-location">
+            <IconPin width={13} height={13} />
+            {isDigital ? (
+              <span>{driveDisplay}</span>
+            ) : (
+              <>
+                <span>C{film.closet || '–'}</span>
+                <span>R{film.row || '–'}</span>
+                <span>S{film.shelf || '–'}</span>
+                {slot ? <span className="card-location-slot">#{slot}</span> : null}
+              </>
+            )}
+          </p>
+        )}
         {film.myRating > 0 && <StarRating value={film.myRating} size={13} />}
       </div>
     </button>
