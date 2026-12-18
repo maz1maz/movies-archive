@@ -32,6 +32,7 @@ const GallerySphere = lazy(() => import('./components/GallerySphere.jsx'))
 const LocationBrowserModal = lazy(() => import('./components/LocationBrowserModal.jsx'))
 const DriveBrowserModal = lazy(() => import('./components/DriveBrowserModal.jsx'))
 const PhotoScanModal = lazy(() => import('./components/PhotoScanModal.jsx'))
+const TextAddModal = lazy(() => import('./components/TextAddModal.jsx'))
 const CinemaNewsPage = lazy(() => import('./components/CinemaNewsPage.jsx'))
 const DiscoverPanel = lazy(() => import('./components/DashboardDiscoverPanel.jsx'))
 
@@ -215,6 +216,7 @@ export default function App() {
   const [editing, setEditing] = useState(null)
   const [adding, setAdding] = useState(false)
   const [photoScanOpen, setPhotoScanOpen] = useState(false)
+  const [textAddOpen, setTextAddOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [enrichingCatalog, setEnrichingCatalog] = useState(false)
   const [backfillingImdb, setBackfillingImdb] = useState(false)
@@ -662,8 +664,10 @@ export default function App() {
       loadFilms()
       refreshMeta()
       loadAllFilmsUnfiltered()
+      return true
     } catch (e) {
       showToast(e.message)
+      return false
     }
   }
 
@@ -1409,6 +1413,7 @@ export default function App() {
         onImportRatings={handleImportRatings}
         onAddFilm={() => setAdding('blank')}
         onAddViaPhoto={() => setPhotoScanOpen(true)}
+        onAddFromText={() => setTextAddOpen(true)}
         onEnrichCatalog={handleEnrichCatalog}
         enrichScopeLabel={enrichScopeLabel(section)}
         enrichingCatalog={enrichingCatalog}
@@ -1620,6 +1625,26 @@ export default function App() {
             onAddFilm={handleAddFilm}
             defaultMediaType={section === 'digital-movie' || section === 'digital-series' ? 'digital' : 'physical'}
             existingFilms={allFilmsUnfiltered}
+          />
+        </Suspense>
+      )}
+
+      {textAddOpen && (
+        <Suspense fallback={<div className="dashboard-panel-loading">Loading…</div>}>
+          <TextAddModal
+            onClose={() => setTextAddOpen(false)}
+            onAddFilm={handleAddFilm}
+            onAddCopy={async (existingFilm, { criterion = false } = {}) => {
+              const copies = (existingFilm.copies || 1) + 1
+              const patch = { copies }
+              if (criterion) {
+                patch.criterion = true
+                patch.criterionCopies = (existingFilm.criterion ? existingFilm.criterionCopies || 1 : 0) + 1
+              }
+              if (!(await handleSaveFilm(existingFilm.id, patch))) throw new Error('copy failed')
+              showToast(`“${existingFilm.title}” — now ${copies} copies owned${criterion ? ` (${patch.criterionCopies} Criterion)` : ''}`)
+            }}
+            existingFilms={physicalFilms.length ? physicalFilms : allFilmsUnfiltered}
           />
         </Suspense>
       )}

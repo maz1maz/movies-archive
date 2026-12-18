@@ -85,6 +85,7 @@ export default function Header({
   onImportRatings,
   onAddFilm,
   onAddViaPhoto,
+  onAddFromText,
   onEnrichCatalog,
   enrichingCatalog,
   enrichRemaining,
@@ -488,6 +489,16 @@ export default function Header({
                   title="Take or upload a photo of your Blu-ray/DVD spines — Claude reads the titles for you"
                 >
                   <IconCamera width={15} height={15} /> Add via Photo
+                </button>
+                <button
+                  type="button"
+                  onClick={guarded(() => {
+                    onAddFromText()
+                    setMenuOpen(false)
+                  })}
+                  title="Paste lines like: Title (2026) Studio — add several Blu-rays at once, with shelf spots"
+                >
+                  + Add Blu-rays from Text
                 </button>
               </div>
               <div className="header-menu-section">
