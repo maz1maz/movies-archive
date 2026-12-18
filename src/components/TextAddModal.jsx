@@ -22,7 +22,13 @@ export function parseFilmLines(text) {
     .map((raw) => raw.trim())
     .filter(Boolean)
     .map((line) => {
-      let clean = line.replace(ARABIC_RE, ' ').replace(/\s+/g, ' ').trim()
+      // علامت ابتدای خط (ستاره، بولت، خط‌تیره) و «(2 BD)» / «(3 discs)» (تعداد دیسک) نادیده گرفته می‌شن
+      let clean = line
+        .replace(/^[\s*•·\-–—]+/, '')
+        .replace(/\(\s*\d+\s*(?:BD|DVD|discs?)\s*\)/gi, ' ')
+        .replace(ARABIC_RE, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
       let criterion = false
       let tagStudio = ''
       clean = clean.replace(/\[([^\]]*)\]/g, (_, tag) => {
@@ -38,7 +44,7 @@ export function parseFilmLines(text) {
         title: (first || '').trim(),
         originalTitle: rest.join(' / ').trim(),
         year: m ? m[2] : '',
-        studio: ((m ? m[3] : '') || tagStudio).trim(),
+        studio: (tagStudio || (m ? m[3] : '')).trim(),
         criterion,
       }
     })
