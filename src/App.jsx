@@ -1634,10 +1634,15 @@ export default function App() {
           <TextAddModal
             onClose={() => setTextAddOpen(false)}
             onAddFilm={handleAddFilm}
-            onAddCopy={async (existingFilm) => {
+            onAddCopy={async (existingFilm, { criterion = false } = {}) => {
               const copies = (existingFilm.copies || 1) + 1
-              if (!(await handleSaveFilm(existingFilm.id, { copies }))) throw new Error('copy failed')
-              showToast(`“${existingFilm.title}” — now ${copies} copies owned`)
+              const patch = { copies }
+              if (criterion) {
+                patch.criterion = true
+                patch.criterionCopies = (existingFilm.criterion ? existingFilm.criterionCopies || 1 : 0) + 1
+              }
+              if (!(await handleSaveFilm(existingFilm.id, patch))) throw new Error('copy failed')
+              showToast(`“${existingFilm.title}” — now ${copies} copies owned${criterion ? ` (${patch.criterionCopies} Criterion)` : ''}`)
             }}
             existingFilms={physicalFilms.length ? physicalFilms : allFilmsUnfiltered}
           />

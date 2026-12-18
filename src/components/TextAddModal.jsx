@@ -10,18 +10,37 @@ import { proxyImg } from '../utils/proxyImg.js'
 // (عبارت‌هایی مثل «زیرنویس فارسی» نادیده گرفته می‌شن؛ این فقط برای بلوریه.)
 // مراحل: ۱) متن ← ۲) پیش‌نمایش: برای هر خط فیلمِ پیدا‌شده (پوستر) + جای الفبایی پیشنهادی
 // (یا «تکراریه ← یه نسخه اضافه می‌شه») ← ۳) تأیید کاربر و افزودن.
-const STRIP_RE = /زیرنویس\s*فارسی|زیرنویس|دوبله(\s*فارسی)?/g
+// متن فارسی انتهای خط (مثل «ترجمه اختصاصی فیلم اصلی و ملحقات») نادیده گرفته می‌شه
+const ARABIC_RE = /[\u0600-\u06FF\u200c][\u0600-\u06FF\u200c\s]*/g
 
+// هر خط: «Title / Second Name (Year) [Criterion] Studio»
+//   - اسم اول → عنوان، اسم دوم (بعد از /) → عنوان اصلی (originalTitle)
+//   - [Criterion] → فیلم Criterion؛ هر برچسب دیگه‌ی [..] (مثل [Radiance]) → استودیو/توزیع‌کننده
 export function parseFilmLines(text) {
   return String(text || '')
     .split(/\r?\n/)
     .map((raw) => raw.trim())
     .filter(Boolean)
     .map((line) => {
-      const clean = line.replace(STRIP_RE, ' ').replace(/\s+/g, ' ').trim()
+      let clean = line.replace(ARABIC_RE, ' ').replace(/\s+/g, ' ').trim()
+      let criterion = false
+      let tagStudio = ''
+      clean = clean.replace(/\[([^\]]*)\]/g, (_, tag) => {
+        if (/criterion/i.test(tag)) criterion = true
+        else if (tag.trim()) tagStudio = tag.trim()
+        return ' '
+      })
+      clean = clean.replace(/\s+/g, ' ').trim()
       const m = clean.match(/^(.*?)\s*\((\d{4})\)\s*(.*)$/)
-      if (m) return { title: m[1].trim(), year: m[2], studio: m[3].trim() }
-      return { title: clean, year: '', studio: '' }
+      const head = m ? m[1].trim() : clean
+      const [first, ...rest] = head.split(/\s+\/\s+|\s*\/\s*(?=[A-Za-z\u00C0-\u024F])/)
+      return {
+        title: (first || '').trim(),
+        originalTitle: rest.join(' / ').trim(),
+        year: m ? m[2] : '',
+        studio: ((m ? m[3] : '') || tagStudio).trim(),
+        criterion,
+      }
     })
     .filter((r) => r.title)
 }
@@ -45,7 +64,8 @@ export default function TextAddModal({ onClose, onAddFilm, onAddCopy, existingFi
     physical.find((f) => {
       if (cand?.imdbId && f.imdbId) return cand.imdbId === f.imdbId
       const t = [f.title, f.originalTitle].map(norm)
-      if (!t.includes(norm(r.title)) && !(cand && t.includes(norm(cand.title)))) return false
+      const mine = [r.title, r.originalTitle].map(norm).filter(Boolean)
+      if (!mine.some((x) => t.includes(x)) && !(cand && t.includes(norm(cand.title)))) return false
       return !r.year || !f.year || Number(f.year) === Number(r.year)
     }) || null
 
@@ -62,10 +82,14 @@ export default function TextAddModal({ onClose, onAddFilm, onAddCopy, existingFi
 
   const lookup = async (r) => {
     try {
-      const qs = new URLSearchParams({ q: r.title, type: 'movie' })
-      const res = await fetch(`/api/title-search?${qs.toString()}`)
-      const data = await res.json().catch(() => null)
-      if (!res.ok || !Array.isArray(data)) return []
+      const search = async (q) => {
+        const res = await fetch(`/api/title-search?${new URLSearchParams({ q, type: 'movie' }).toString()}`)
+        const d = await res.json().catch(() => null)
+        return res.ok && Array.isArray(d) ? d : []
+      }
+      let data = await search(r.title)
+      if (!data.length && r.originalTitle) data = await search(r.originalTitle)
+      if (!data.length) return []
       // سال یکی‌ها اول
       const y = Number(r.year)
       return [...data].sort((a, b) => Number(b.year === y) - Number(a.year === y))
@@ -133,7 +157,7 @@ export default function TextAddModal({ onClose, onAddFilm, onAddCopy, existingFi
       const cand = r.cands[r.ci] || null
       try {
         if (r.owned) {
-          await onAddCopy(r.owned)
+          await onAddCopy(r.owned, { criterion: !!r.criterion })
         } else {
           let imdbId = cand?.imdbId
           if (!imdbId && cand?.tmdbId) {
@@ -146,7 +170,9 @@ export default function TextAddModal({ onClose, onAddFilm, onAddCopy, existingFi
           const added = await onAddFilm({
             title: r.title.trim(),
             year: r.year ? parseInt(r.year, 10) : cand?.year || undefined,
+            originalTitle: r.originalTitle || undefined,
             studio: r.studio || undefined,
+            ...(r.criterion ? { criterion: true, criterionCopies: 1 } : {}),
             mediaType: 'physical',
             itemType: 'movie',
             imdbId: imdbId || undefined,
@@ -176,7 +202,7 @@ export default function TextAddModal({ onClose, onAddFilm, onAddCopy, existingFi
         {!rows && (
           <div className="photo-scan-body">
             <p className="export-sub" style={{ marginTop: 0 }}>
-              One Blu-ray per line: <code>Title (Year) Studio</code>. You review each film and its shelf spot before anything is added. A film you already own gets one more copy.
+              One Blu-ray per line: <code>Title / Second Name (Year) [Criterion] Studio</code> — the second name is saved as the Original Title, <code>[Criterion]</code> marks a Criterion edition, any other <code>[tag]</code> (e.g. <code>[Radiance]</code>) becomes the studio, and trailing Persian text is ignored. You review each film and its shelf spot before anything is added. A film you already own gets one more copy.
             </p>
             <textarea
               className="film-selector-search"
@@ -231,6 +257,13 @@ export default function TextAddModal({ onClose, onAddFilm, onAddCopy, existingFi
                           <input type="text" className="film-selector-search" dir="ltr" style={{ flex: '2 1 180px' }} value={r.title} onChange={(e) => edit(r.key, { title: e.target.value })} />
                           <input type="text" className="film-selector-search" style={{ flex: '0 0 70px' }} value={r.year} placeholder="Year" onChange={(e) => edit(r.key, { year: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
                           <input type="text" className="film-selector-search" dir="ltr" style={{ flex: '1 1 120px' }} value={r.studio} placeholder="Studio" onChange={(e) => setRows((prev) => prev.map((x) => (x.key === r.key ? { ...x, studio: e.target.value } : x)))} />
+                        </div>
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginTop: 4 }}>
+                          <input type="text" className="film-selector-search" dir="ltr" style={{ flex: '1 1 200px' }} value={r.originalTitle} placeholder="Second name → saved as Original Title" onChange={(e) => edit(r.key, { originalTitle: e.target.value })} />
+                          <label className="photo-scan-step-toggle">
+                            <input type="checkbox" checked={!!r.criterion} onChange={(e) => setRows((prev) => prev.map((x) => (x.key === r.key ? { ...x, criterion: e.target.checked } : x)))} />
+                            <span>Criterion</span>
+                          </label>
                         </div>
                         <div style={{ fontSize: 12, marginTop: 5, opacity: 0.9 }}>
                           {cand ? (
