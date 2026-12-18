@@ -32,6 +32,7 @@ const GallerySphere = lazy(() => import('./components/GallerySphere.jsx'))
 const LocationBrowserModal = lazy(() => import('./components/LocationBrowserModal.jsx'))
 const DriveBrowserModal = lazy(() => import('./components/DriveBrowserModal.jsx'))
 const PhotoScanModal = lazy(() => import('./components/PhotoScanModal.jsx'))
+const TextAddModal = lazy(() => import('./components/TextAddModal.jsx'))
 const CinemaNewsPage = lazy(() => import('./components/CinemaNewsPage.jsx'))
 const DiscoverPanel = lazy(() => import('./components/DashboardDiscoverPanel.jsx'))
 
@@ -215,6 +216,7 @@ export default function App() {
   const [editing, setEditing] = useState(null)
   const [adding, setAdding] = useState(false)
   const [photoScanOpen, setPhotoScanOpen] = useState(false)
+  const [textAddOpen, setTextAddOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [enrichingCatalog, setEnrichingCatalog] = useState(false)
   const [backfillingImdb, setBackfillingImdb] = useState(false)
@@ -1409,6 +1411,7 @@ export default function App() {
         onImportRatings={handleImportRatings}
         onAddFilm={() => setAdding('blank')}
         onAddViaPhoto={() => setPhotoScanOpen(true)}
+        onAddFromText={() => setTextAddOpen(true)}
         onEnrichCatalog={handleEnrichCatalog}
         enrichScopeLabel={enrichScopeLabel(section)}
         enrichingCatalog={enrichingCatalog}
@@ -1619,6 +1622,17 @@ export default function App() {
             onClose={() => setPhotoScanOpen(false)}
             onAddFilm={handleAddFilm}
             defaultMediaType={section === 'digital-movie' || section === 'digital-series' ? 'digital' : 'physical'}
+            existingFilms={allFilmsUnfiltered}
+          />
+        </Suspense>
+      )}
+
+      {textAddOpen && (
+        <Suspense fallback={<div className="dashboard-panel-loading">Loading…</div>}>
+          <TextAddModal
+            onClose={() => setTextAddOpen(false)}
+            onAddFilm={handleAddFilm}
+            defaultMediaType={section === 'physical-movie' || section === 'physical-series' ? 'physical' : 'digital'}
             existingFilms={allFilmsUnfiltered}
           />
         </Suspense>
