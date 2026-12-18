@@ -496,9 +496,9 @@ export default function Header({
                     onAddFromText()
                     setMenuOpen(false)
                   })}
-                  title="Paste lines like: Title (2026) Studio زیرنویس فارسی — and add them all at once"
+                  title="Paste lines like: Title (2026) Studio — add several Blu-rays at once, with shelf spots"
                 >
-                  + Add from Text
+                  + Add Blu-rays from Text
                 </button>
               </div>
               <div className="header-menu-section">

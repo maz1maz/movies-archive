@@ -664,8 +664,10 @@ export default function App() {
       loadFilms()
       refreshMeta()
       loadAllFilmsUnfiltered()
+      return true
     } catch (e) {
       showToast(e.message)
+      return false
     }
   }
 
@@ -1632,8 +1634,12 @@ export default function App() {
           <TextAddModal
             onClose={() => setTextAddOpen(false)}
             onAddFilm={handleAddFilm}
-            defaultMediaType={section === 'physical-movie' || section === 'physical-series' ? 'physical' : 'digital'}
-            existingFilms={allFilmsUnfiltered}
+            onAddCopy={async (existingFilm) => {
+              const copies = (existingFilm.copies || 1) + 1
+              if (!(await handleSaveFilm(existingFilm.id, { copies }))) throw new Error('copy failed')
+              showToast(`“${existingFilm.title}” — now ${copies} copies owned`)
+            }}
+            existingFilms={physicalFilms.length ? physicalFilms : allFilmsUnfiltered}
           />
         </Suspense>
       )}

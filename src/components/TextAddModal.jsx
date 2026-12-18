@@ -1,14 +1,16 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { IconClose, IconCheck } from './icons.jsx'
 import { useOverlayClose } from '../hooks/useOverlayClose.js'
 import { isShelvedLetter } from '../utils/sectionCapacity.js'
+import { suggestShelfSpot } from '../utils/shelfSpot.js'
+import { proxyImg } from '../utils/proxyImg.js'
 
-// افزودن چندتا فیلم با متن ساده، هر خط یه فیلم:
-//   Title (2026) Studio زیرنویس فارسی
-// عنوان، سال، استودیو/توزیع‌کننده و «زیرنویس فارسی» (و «دوبله») از خط خونده می‌شن؛
-// بعد از پیش‌نمایش، هر فیلم با همون POST عادی ساخته می‌شه (متادیتا خودکار پر می‌شه).
-const SUBTITLE_RE = /زیرنویس\s*فارسی|زیرنویس/g
-const DUBBED_RE = /دوبله(\s*فارسی)?/g
+// افزودن چندتا فیلم بلوری با متن ساده، هر خط یه فیلم:
+//   Title (2026) Studio
+// (عبارت‌هایی مثل «زیرنویس فارسی» نادیده گرفته می‌شن؛ این فقط برای بلوریه.)
+// مراحل: ۱) متن ← ۲) پیش‌نمایش: برای هر خط فیلمِ پیدا‌شده (پوستر) + جای الفبایی پیشنهادی
+// (یا «تکراریه ← یه نسخه اضافه می‌شه») ← ۳) تأیید کاربر و افزودن.
+const STRIP_RE = /زیرنویس\s*فارسی|زیرنویس|دوبله(\s*فارسی)?/g
 
 export function parseFilmLines(text) {
   return String(text || '')
@@ -16,55 +18,110 @@ export function parseFilmLines(text) {
     .map((raw) => raw.trim())
     .filter(Boolean)
     .map((line) => {
-      const hasSubtitle = /زیرنویس/.test(line)
-      const dubbed = /دوبله/.test(line)
-      const clean = line.replace(SUBTITLE_RE, ' ').replace(DUBBED_RE, ' ').replace(/\s+/g, ' ').trim()
+      const clean = line.replace(STRIP_RE, ' ').replace(/\s+/g, ' ').trim()
       const m = clean.match(/^(.*?)\s*\((\d{4})\)\s*(.*)$/)
-      if (m) return { raw: line, title: m[1].trim(), year: m[2], studio: m[3].trim(), hasSubtitle, dubbed }
-      return { raw: line, title: clean, year: '', studio: '', hasSubtitle, dubbed }
+      if (m) return { title: m[1].trim(), year: m[2], studio: m[3].trim() }
+      return { title: clean, year: '', studio: '' }
     })
     .filter((r) => r.title)
 }
 
-export default function TextAddModal({ onClose, onAddFilm, defaultMediaType = 'digital', existingFilms = [] }) {
+const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')
+
+export default function TextAddModal({ onClose, onAddFilm, onAddCopy, existingFilms = [] }) {
   const overlayHandlers = useOverlayClose(onClose)
   const [text, setText] = useState('')
-  const [mediaType, setMediaType] = useState(defaultMediaType)
-  const [driveNumber, setDriveNumber] = useState('')
-  const [rows, setRows] = useState(null) // null = مرحله‌ی نوشتن؛ آرایه = پیش‌نمایش
+  const [rows, setRows] = useState(null) // null = مرحله‌ی نوشتن
   const [adding, setAdding] = useState(false)
   const [addedCount, setAddedCount] = useState(0)
-
-  const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')
-  const kindOf = (f) => (f.mediaType === 'digital' ? 'digital' : 'physical')
-  const findDuplicate = (r, mt) =>
-    existingFilms.find(
-      (f) => kindOf(f) === mt && norm(f.title) === norm(r.title) && (!r.year || !f.year || Number(f.year) === Number(r.year))
-    ) || null
-  const needsLocation = (r, mt) => mt === 'physical' && isShelvedLetter(r.title)
+  const [report, setReport] = useState('')
+  const searchTimers = useRef({})
 
   const parsed = useMemo(() => parseFilmLines(text), [text])
+  const physical = useMemo(() => existingFilms.filter((f) => f.mediaType !== 'digital'), [existingFilms])
 
-  const goPreview = () => {
-    setRows(
-      parsed.map((r) => {
-        const dup = findDuplicate(r, mediaType)
-        return { ...r, duplicateOf: dup, selected: !dup && !needsLocation(r, mediaType) }
-      })
-    )
+  // فیلم تکراری: فقط بین بلوری‌ها؛ با شناسه‌ی IMDb (اگه هست) وگرنه عنوان + سال
+  const findOwned = (r, cand) =>
+    physical.find((f) => {
+      if (cand?.imdbId && f.imdbId) return cand.imdbId === f.imdbId
+      const t = [f.title, f.originalTitle].map(norm)
+      if (!t.includes(norm(r.title)) && !(cand && t.includes(norm(cand.title)))) return false
+      return !r.year || !f.year || Number(f.year) === Number(r.year)
+    }) || null
+
+  // جای پیشنهادی هر ردیف؛ ردیف‌های قبلیِ همین دسته هم تو لیست حساب می‌شن (اسلات درست بیاد)
+  const withPlacement = (list) => {
+    const virtual = [...existingFilms]
+    return list.map((r) => {
+      if (r.owned || !r.selected) return { ...r, spot: null }
+      const spot = isShelvedLetter(r.title) ? suggestShelfSpot(virtual, r.title) : null
+      if (spot) virtual.push({ id: `new-${r.key}`, title: r.title, mediaType: 'physical', closet: spot.closet, row: spot.row, shelf: spot.shelf, copies: 1 })
+      return { ...r, spot }
+    })
   }
 
-  const update = (i, patch) =>
+  const lookup = async (r) => {
+    try {
+      const qs = new URLSearchParams({ q: r.title, type: 'movie' })
+      const res = await fetch(`/api/title-search?${qs.toString()}`)
+      const data = await res.json().catch(() => null)
+      if (!res.ok || !Array.isArray(data)) return []
+      // سال یکی‌ها اول
+      const y = Number(r.year)
+      return [...data].sort((a, b) => Number(b.year === y) - Number(a.year === y))
+    } catch {
+      return []
+    }
+  }
+
+  const applyCands = (key, cands) =>
     setRows((prev) =>
-      prev.map((r, idx) => {
-        if (idx !== i) return r
-        const next = { ...r, ...patch }
-        if (patch.title !== undefined || patch.year !== undefined) next.duplicateOf = findDuplicate(next, mediaType)
-        return next
-      })
+      withPlacement(
+        prev.map((r) => {
+          if (r.key !== key) return r
+          const cand = cands[0] || null
+          const owned = findOwned(r, cand)
+          return { ...r, cands, ci: 0, loading: false, owned, selected: true }
+        })
+      )
     )
 
+  const goPreview = () => {
+    const initial = parsed.map((r, i) => ({ ...r, key: `r${i}`, cands: [], ci: 0, loading: true, owned: findOwned(r, null), selected: true }))
+    setRows(withPlacement(initial))
+    initial.forEach(async (r) => applyCands(r.key, await lookup(r)))
+  }
+
+  const edit = (key, patch) => {
+    setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch, loading: true } : r)))
+    clearTimeout(searchTimers.current[key])
+    searchTimers.current[key] = setTimeout(async () => {
+      let cur
+      setRows((prev) => {
+        cur = prev.find((r) => r.key === key)
+        return prev
+      })
+      if (cur) applyCands(key, await lookup(cur))
+    }, 600)
+  }
+  useEffect(() => () => Object.values(searchTimers.current).forEach(clearTimeout), [])
+
+  const nextCand = (key) =>
+    setRows((prev) =>
+      withPlacement(
+        prev.map((r) => {
+          if (r.key !== key || r.cands.length < 2) return r
+          const ci = (r.ci + 1) % r.cands.length
+          return { ...r, ci, owned: findOwned(r, r.cands[ci]) }
+        })
+      )
+    )
+
+  const toggle = (key, selected) => setRows((prev) => withPlacement(prev.map((r) => (r.key === key ? { ...r, selected } : r))))
+
   const selectedCount = (rows || []).filter((r) => r.selected).length
+  const newCount = (rows || []).filter((r) => r.selected && !r.owned).length
+  const copyCount = (rows || []).filter((r) => r.selected && r.owned).length
 
   const addSelected = async () => {
     if (!rows || !selectedCount || adding) return
@@ -72,22 +129,31 @@ export default function TextAddModal({ onClose, onAddFilm, defaultMediaType = 'd
     setAddedCount(0)
     let ok = 0
     for (const r of rows) {
-      if (!r.selected || !r.title.trim()) continue
+      if (!r.selected) continue
+      const cand = r.cands[r.ci] || null
       try {
-        await onAddFilm({
-          title: r.title.trim(),
-          year: r.year ? parseInt(r.year, 10) : undefined,
-          studio: r.studio || undefined,
-          mediaType,
-          itemType: 'movie',
-          ...(mediaType === 'digital'
-            ? {
-                hasSubtitle: r.hasSubtitle || undefined,
-                dubbed: r.dubbed || undefined,
-                driveNumber: driveNumber.trim() || undefined,
-              }
-            : {}),
-        })
+        if (r.owned) {
+          await onAddCopy(r.owned)
+        } else {
+          let imdbId = cand?.imdbId
+          if (!imdbId && cand?.tmdbId) {
+            try {
+              const res = await fetch(`/api/title-search/imdb-id?tmdbId=${encodeURIComponent(cand.tmdbId)}&type=movie`)
+              const d = await res.json().catch(() => null)
+              imdbId = d?.imdbId || undefined
+            } catch {}
+          }
+          const added = await onAddFilm({
+            title: r.title.trim(),
+            year: r.year ? parseInt(r.year, 10) : cand?.year || undefined,
+            studio: r.studio || undefined,
+            mediaType: 'physical',
+            itemType: 'movie',
+            imdbId: imdbId || undefined,
+            ...(r.spot ? { closet: r.spot.closet, row: r.spot.row, shelf: r.spot.shelf } : {}),
+          })
+          if (added === false) throw new Error('add failed')
+        }
         ok++
         setAddedCount(ok)
       } catch {
@@ -96,6 +162,7 @@ export default function TextAddModal({ onClose, onAddFilm, defaultMediaType = 'd
     }
     setAdding(false)
     if (ok > 0) onClose()
+    else setReport('Nothing was added — check the messages and try again.')
   }
 
   return (
@@ -104,40 +171,24 @@ export default function TextAddModal({ onClose, onAddFilm, defaultMediaType = 'd
         <button className="modal-close" onClick={onClose} aria-label="Close">
           <IconClose width={15} height={15} />
         </button>
-        <h2 className="edit-title">Add from Text</h2>
+        <h2 className="edit-title">Add Blu-rays from Text</h2>
 
         {!rows && (
           <div className="photo-scan-body">
             <p className="export-sub" style={{ marginTop: 0 }}>
-              One film per line: <code>Title (Year) Studio</code>. Add <code>زیرنویس فارسی</code> for Persian subtitles
-              (and <code>دوبله</code> for dubbed). You can review everything before adding.
+              One Blu-ray per line: <code>Title (Year) Studio</code>. You review each film and its shelf spot before anything is added. A film you already own gets one more copy.
             </p>
             <textarea
               className="film-selector-search"
               dir="ltr"
               rows={7}
               style={{ width: '100%', fontFamily: 'inherit', resize: 'vertical' }}
-              placeholder={'Beware Boiuna (2026) Lionsgate Films زیرنویس فارسی\nSemolina Pilchard (2026) Last Slate Video زیرنویس فارسی'}
+              placeholder={'Beware Boiuna (2026) Lionsgate Films\nSense and Sensibility (2026) Universal Studios'}
               value={text}
               onChange={(e) => setText(e.target.value)}
             />
-            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center', marginTop: '10px' }}>
-              <label className="edit-field" style={{ margin: 0 }}>
-                <span>Add as</span>
-                <select className="select" value={mediaType} onChange={(e) => setMediaType(e.target.value)}>
-                  <option value="digital">Digital</option>
-                  <option value="physical">Physical (Blu-ray)</option>
-                </select>
-              </label>
-              {mediaType === 'digital' && (
-                <label className="edit-field" style={{ margin: 0 }}>
-                  <span>Drive (optional)</span>
-                  <input value={driveNumber} onChange={(e) => setDriveNumber(e.target.value)} placeholder="e.g. 12" />
-                </label>
-              )}
-              <span className="film-selector-count" style={{ marginLeft: 'auto' }}>{parsed.length} line{parsed.length === 1 ? '' : 's'} recognized</span>
-            </div>
             <div className="edit-actions" style={{ marginTop: '14px' }}>
+              <span className="film-selector-count" style={{ marginRight: 'auto' }}>{parsed.length} line{parsed.length === 1 ? '' : 's'} recognized</span>
               <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
               <button className="btn btn-primary" disabled={!parsed.length} onClick={goPreview}>
                 Review {parsed.length || ''}
@@ -149,46 +200,84 @@ export default function TextAddModal({ onClose, onAddFilm, defaultMediaType = 'd
         {rows && (
           <div className="photo-scan-body">
             <p className="export-sub" style={{ marginTop: 0 }}>
-              {mediaType === 'digital' ? 'Digital' : 'Physical'} · {selectedCount} of {rows.length} will be added
-              {mediaType === 'digital' && driveNumber.trim() ? ` · Drive ${driveNumber.trim()}` : ''}
+              {newCount} new · {copyCount} extra cop{copyCount === 1 ? 'y' : 'ies'} — check that each film is the right one.
             </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '52vh', overflowY: 'auto' }}>
-              {rows.map((r, i) => (
-                <div key={i} className="photo-scan-step-card" style={{ opacity: r.selected ? 1 : 0.65 }}>
-                  <label className="photo-scan-step-toggle">
-                    <input type="checkbox" checked={r.selected} onChange={(e) => update(i, { selected: e.target.checked })} />
-                    <span>
-                      {r.duplicateOf
-                        ? 'Already in archive — skipped'
-                        : needsLocation(r, mediaType)
-                        ? 'Needs a shelf location — use + Add Film instead'
-                        : 'Add this one'}
-                    </span>
-                  </label>
-                  <div className="photo-scan-step-fields" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                    <input type="text" className="film-selector-search" dir="ltr" style={{ flex: '2 1 200px' }} value={r.title} onChange={(e) => update(i, { title: e.target.value })} />
-                    <input type="text" className="film-selector-search" style={{ flex: '0 0 80px' }} value={r.year} placeholder="Year" onChange={(e) => update(i, { year: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
-                    <input type="text" className="film-selector-search" dir="ltr" style={{ flex: '1 1 140px' }} value={r.studio} placeholder="Studio" onChange={(e) => update(i, { studio: e.target.value })} />
-                  </div>
-                  {mediaType === 'digital' && (
-                    <div style={{ display: 'flex', gap: '14px', marginTop: '4px' }}>
-                      <label className="photo-scan-step-toggle">
-                        <input type="checkbox" checked={!!r.hasSubtitle} onChange={(e) => update(i, { hasSubtitle: e.target.checked })} />
-                        <span>Persian subtitle</span>
-                      </label>
-                      <label className="photo-scan-step-toggle">
-                        <input type="checkbox" checked={!!r.dubbed} onChange={(e) => update(i, { dubbed: e.target.checked })} />
-                        <span>Dubbed</span>
-                      </label>
+            {report && <p className="status" style={{ color: 'var(--danger, #e05252)' }}>{report}</p>}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '54vh', overflowY: 'auto' }}>
+              {rows.map((r) => {
+                const cand = r.cands[r.ci] || null
+                return (
+                  <div key={r.key} className="photo-scan-step-card" style={{ opacity: r.selected ? 1 : 0.6 }}>
+                    <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
+                      <div style={{ width: 54, flex: '0 0 54px' }}>
+                        {cand?.poster ? (
+                          <img src={proxyImg(cand.poster)} alt="" style={{ width: '100%', borderRadius: 4, display: 'block' }} />
+                        ) : (
+                          <div style={{ width: 54, height: 80, borderRadius: 4, background: 'rgba(255,255,255,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, textAlign: 'center' }}>
+                            {r.loading ? '…' : 'no match'}
+                          </div>
+                        )}
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <label className="photo-scan-step-toggle">
+                          <input type="checkbox" checked={r.selected} onChange={(e) => toggle(r.key, e.target.checked)} />
+                          <span>
+                            {r.owned
+                              ? `You already own it (×${r.owned.copies || 1}) → add 1 more copy`
+                              : 'Add as a new Blu-ray'}
+                          </span>
+                        </label>
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: 4 }}>
+                          <input type="text" className="film-selector-search" dir="ltr" style={{ flex: '2 1 180px' }} value={r.title} onChange={(e) => edit(r.key, { title: e.target.value })} />
+                          <input type="text" className="film-selector-search" style={{ flex: '0 0 70px' }} value={r.year} placeholder="Year" onChange={(e) => edit(r.key, { year: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
+                          <input type="text" className="film-selector-search" dir="ltr" style={{ flex: '1 1 120px' }} value={r.studio} placeholder="Studio" onChange={(e) => setRows((prev) => prev.map((x) => (x.key === r.key ? { ...x, studio: e.target.value } : x)))} />
+                        </div>
+                        <div style={{ fontSize: 12, marginTop: 5, opacity: 0.9 }}>
+                          {cand ? (
+                            <>
+                              Found: <strong>{cand.title}</strong>{cand.year ? ` (${cand.year})` : ''}
+                              {r.cands.length > 1 && (
+                                <button type="button" className="btn btn-ghost" style={{ marginLeft: 8, padding: '0 8px' }} onClick={() => nextCand(r.key)}>
+                                  Not this one ›
+                                </button>
+                              )}
+                            </>
+                          ) : r.loading ? (
+                            'Searching…'
+                          ) : (
+                            'No online match — it will be added with the text you typed.'
+                          )}
+                        </div>
+                        {!r.owned && (
+                          <div style={{ fontSize: 13, marginTop: 4 }}>
+                            📍{' '}
+                            {r.spot ? (
+                              <strong>
+                                C{r.spot.closet} · R{r.spot.row} · S{r.spot.shelf} · Slot {r.spot.slot}
+                              </strong>
+                            ) : isShelvedLetter(r.title) ? (
+                              'No shelf spot found'
+                            ) : (
+                              'No shelf spot yet (this letter is not shelved)'
+                            )}
+                            {r.spot && (
+                              <span style={{ opacity: 0.75 }}>
+                                {r.spot.prev && r.spot.next ? ` — between “${r.spot.prev}” and “${r.spot.next}”` : r.spot.prev ? ` — after “${r.spot.prev}”` : ` — before “${r.spot.next}”`}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  )}
-                </div>
-              ))}
+                  </div>
+                )
+              })}
             </div>
             <div className="edit-actions" style={{ marginTop: '14px' }}>
               <button className="btn btn-ghost" disabled={adding} onClick={() => setRows(null)}>Back</button>
               <button className="btn btn-primary" disabled={!selectedCount || adding} onClick={addSelected}>
-                <IconCheck width={14} height={14} /> {adding ? `Adding… ${addedCount}/${selectedCount}` : `Add ${selectedCount} film${selectedCount === 1 ? '' : 's'}`}
+                <IconCheck width={14} height={14} />{' '}
+                {adding ? `Adding… ${addedCount}/${selectedCount}` : `Confirm & add ${selectedCount}`}
               </button>
             </div>
           </div>
