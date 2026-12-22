@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
 import { sortArchiveByTitle } from './utils/archiveSort.js'
+import { readArchive, readPage } from './utils/readArchive.js'
 import Header from './components/Header.jsx'
 import FilmGrid from './components/FilmGrid.jsx'
 import FilmList from './components/FilmList.jsx'
@@ -62,13 +63,13 @@ export default function App() {
   // comma-separated باشه («6, 10») و/یا با پیشوند «Drive» ذخیره شده باشه؛
   // با parseDriveNumbers تک‌تک جدا و نرمال می‌شن تا مقدار دراپ‌داون همیشه
   // یه شماره‌ی خالص باشه (نه «Drive 10» که باعث «Drive Drive 10» تو فیلتر سرور می‌شد)
-  const drives = [
+  const drives = useMemo(() => [
     ...new Set(
       allFilmsUnfiltered
         .filter((f) => f.mediaType === 'digital')
         .flatMap((f) => parseDriveNumbers(f.driveNumber))
     ),
-  ].sort((a, b) => driveSortValue(a) - driveSortValue(b))
+  ].sort((a, b) => driveSortValue(a) - driveSortValue(b)), [allFilmsUnfiltered])
   const [query, setQuery] = useState('')
   const [searchIn, setSearchIn] = useState('') // '' = عنوان (پیش‌فرض)، 'people' = بازیگر/کارگردان/تهیه‌کننده
   const [genre, setGenre] = useState('')
@@ -291,10 +292,13 @@ export default function App() {
   // نتیجه‌ی قدیمی‌تر و پرت بازنویسی کنه. requestIdRef فقط جواب آخرین
   // درخواست رو قبول می‌کنه.
   const requestIdRef = useRef(0)
+  const listRequest = useRef(null)
 
   const [totalCount, setTotalCount] = useState(null)
 
   const loadFilms = () => {
+    listRequest.current?.abort()
+    listRequest.current = new AbortController()
     setLoading(true)
     const requestId = ++requestIdRef.current
     const params = new URLSearchParams()
@@ -319,7 +323,7 @@ export default function App() {
     // pagination سمت سرور — به‌جای دانلود کل بخش و slice کردنش تو مرورگر
     params.set('limit', String(PAGE_SIZE))
     params.set('offset', String((page - 1) * PAGE_SIZE))
-    fetch('/api/films?' + params.toString())
+    fetch('/api/films?' + params.toString(), { signal: listRequest.current.signal })
       .then((r) => {
         const total = r.headers.get('X-Total-Count')
         if (requestId === requestIdRef.current && total != null) setTotalCount(Number(total))
@@ -366,9 +370,13 @@ export default function App() {
     // تایپ‌کردن تأخیر بیشتری می‌ذاریم تا فقط بعد از مکث درخواست بره، و
     // یک‌حرفی‌ها اصلاً سرچ نمی‌شن.
     const searching = (query || '').trim().length > 0
-    if (searching && query.trim().length < 2) return
-    const t = setTimeout(loadFilms, searching ? 700 : 250)
-    return () => clearTimeout(t)
+    if (searching && query.trim().length < 2) { setLoading(false); return }
+    const t = setTimeout(loadFilms, searching ? 350 : 250)
+    return () => {
+      clearTimeout(t)
+      listRequest.current?.abort()
+      requestIdRef.current++
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, searchIn, genre, subject, loanedOnly, criterionOnly, watched, minRating, decade, drive, sort, alpha, section, page])
 
@@ -381,14 +389,14 @@ export default function App() {
       .then((r) => r.json())
       .then((data) => setDecades(Array.isArray(data) ? data : []))
       .catch(() => {})
-    // پیش‌تر اینجا صدا زده نمی‌شد چون loadFilms (بدون فیلتر) خودش
-    // allFilmsUnfiltered رو پر می‌کرد؛ الان که loadFilms همیشه paginated
-    // هست، این فچ جدا (کل آرشیو، برای شمارش/پوستر/تشخیص «نسخه‌ی دیگه رو هم
-    // داره») باید همینجا صدا زده بشه.
-    // با تأخیر: روی تلویزیون (شبکه‌ی کند) این ~۶ مگابایت، اول صفحه و عکس‌های
-    // اولیه رو هم گیر می‌ندازه؛ صفحه‌ی اصلی الان با /api/films/counts پر می‌شه.
-    const allFilmsTimer = setTimeout(() => { loadPhysicalFilms(); loadAllFilmsUnfiltered() }, 3000)
-    return () => clearTimeout(allFilmsTimer)
+    const timer = setTimeout(() => {
+      if (!archiveRequest.current) loadAllFilmsUnfiltered()
+    }, 3000)
+    return () => {
+      clearTimeout(timer)
+      archiveRequest.current?.abort()
+      shelfRequest.current?.abort()
+    }
   }, [])
 
   const refreshMeta = () => {
@@ -404,41 +412,43 @@ export default function App() {
 
   // قفسه‌ها فقط فیلم‌های فیزیکی لازم دارن (~۷ هزار ردیف). فچ کل آرشیو (۱۸ هزار+، ~۴۰ مگ)
   // گاهی روی Worker با exceededMemory می‌ترکه و قفسه خالی می‌شد؛ این لیست سبک‌تره.
-  const loadPhysicalFilms = () => {
-    return fetch('/api/films?mediaType=physical&order=none')
-      .then((r) => r.json())
-      .then((data) => { if (Array.isArray(data)) setPhysicalFilms(sortArchiveByTitle(data)) })
-      .catch(() => {})
-  }
+  const archiveRequest = useRef(null)
+  const shelfRequest = useRef(null)
+
+  // فقط هنگام باز کردن قفسه، اطلاعات تازه را جداگانه می‌گیریم.
   useEffect(() => {
-    if (showLocationBrowser) loadPhysicalFilms()
+    if (!showLocationBrowser) return
+    const controller = new AbortController()
+    shelfRequest.current = controller
+    readPage('/api/films?mediaType=physical&order=none', controller.signal)
+      .then(rows => {
+        if (!controller.signal.aborted && Array.isArray(rows)) setPhysicalFilms(sortArchiveByTitle(rows))
+      })
+      .catch(error => { if (!controller.signal.aborted) console.warn(error) })
+    return () => controller.abort()
   }, [showLocationBrowser])
 
-  // کل آرشیو تکه‌تکه (۲٫۵ هزارتایی) گرفته می‌شه: یه پاسخ ~۴۰ مگابایتی روی Worker/گوشی
-  // می‌شکست و داشبورد/قفسه‌ها صفر می‌موند. اگه endpoint تکه‌ای نبود، همون فچ قدیمی.
-  const loadAllFilmsUnfiltered = () => {
-    loadPhysicalFilms()
-    const PAGE = 2500
-    return (async () => {
-      const all = []
-      let after = 0
-      for (;;) {
-        const r = await fetch(`/api/films/chunk?after=${after}&limit=${PAGE}`)
-        const d = await r.json()
-        if (!Array.isArray(d)) throw new Error('chunk')
-        all.push(...d)
-        const last = d.length ? d[d.length - 1]._rid : 0
-        if (d.length < PAGE || !(last > after)) break
-        after = last
+  const loadAllFilmsUnfiltered = async () => {
+    archiveRequest.current?.abort()
+    const controller = new AbortController()
+    archiveRequest.current = controller
+    try {
+      const films = await readArchive(controller.signal)
+      if (controller.signal.aborted) return
+      shelfRequest.current?.abort()
+      setPhysicalFilms([])
+      setAllFilmsUnfiltered(films)
+      setServerCounts(null)
+    } catch (error) {
+      if (controller.signal.aborted) return
+      console.error('Archive refresh failed', error)
+      try {
+        const rows = await readPage('/api/films?mediaType=physical&order=none', controller.signal)
+        if (!controller.signal.aborted) setPhysicalFilms(sortArchiveByTitle(rows))
+      } catch (fallbackError) {
+        if (!controller.signal.aborted) console.warn(fallbackError)
       }
-      setAllFilmsUnfiltered(sortArchiveByTitle(all))
-    })().catch(() =>
-      // order=none: سرور مرتب نمی‌کنه (نصف ردیف‌های خوانده‌شده‌ی D1)، اینجا مرتب می‌شه
-      fetch('/api/films?order=none')
-        .then((r) => r.json())
-        .then((data) => { if (Array.isArray(data)) setAllFilmsUnfiltered(sortArchiveByTitle(data)) })
-        .catch(() => {})
-    )
+    }
   }
 
   // لینک‌دهی مستقیم به یه فیلم خاص: وقتی یه فیلم بازه، آدرس صفحه رو به‌روز
@@ -543,16 +553,7 @@ export default function App() {
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'import failed')
 
-      // بعد از ایمپورت، تعداد کل فیلم‌های آرشیو رو تازه می‌گیریم تا پیام
-      // نهایی هم فیلم‌های جدید و هم مجموع فعلی آرشیو رو نشون بده
-      let total = null
-      try {
-        const allRes = await fetch('/api/films?order=none') // فقط تعداد لازمه
-        const all = await allRes.json()
-        if (Array.isArray(all)) total = all.length
-      } catch {
-        // اگه تعداد کل رو نشد گرفت، پیام رو بدون اون نشون می‌دیم
-      }
+      const total = data.total
 
       showToast(
         `Imported: ${data.added} new, ${data.updated} updated` +
@@ -685,6 +686,7 @@ export default function App() {
       const saved = await res.json()
       setFilms((prev) => prev.map((f) => (f.id === id ? saved : f)))
       // لیست کل آرشیو هم همگام بشه — شماره‌ی جایگاه‌ها (تعداد نسخه/محل/عنوان) ازش حساب می‌شن
+      setPhysicalFilms((prev) => prev.map((f) => (f.id === id ? saved : f)))
       setAllFilmsUnfiltered((prev) => prev.map((f) => (f.id === id ? saved : f)))
       if (selected && selected.id === id) setSelected(saved)
       showToast('Saved')
@@ -709,6 +711,7 @@ export default function App() {
       const res = await fetch('/api/films/' + film.id, { method: 'DELETE' })
       if (!res.ok) throw new Error('delete failed')
       setFilms((prev) => prev.filter((f) => f.id !== film.id))
+      setPhysicalFilms((prev) => prev.filter((f) => f.id !== film.id))
       setAllFilmsUnfiltered((prev) => prev.filter((f) => f.id !== film.id))
       if (selected && selected.id === film.id) setSelected(null)
       showToast(`Deleted "${film.title}"`)
@@ -1080,10 +1083,8 @@ export default function App() {
   const useSplitView = false
 
   const folderCounts = useMemo(() => {
-    // اولویت با serverCounts (سبک، همیشه دقیق برای کل آرشیو). فقط اگه هنوز
-    // نرسیده و allFilmsUnfiltered یه‌جای دیگه لود شده بود، به‌عنوان fallback
-    // موقت از همون محاسبه می‌کنیم.
-    if (serverCounts) return serverCounts
+    // تا رسیدن آرشیو کامل، شمارنده‌های سبک را نشان می‌دهیم.
+    if (serverCounts && !allFilmsUnfiltered.length) return serverCounts
     return {
       physical: allFilmsUnfiltered.filter((f) => f.mediaType !== 'digital' && f.itemType !== 'series').length,
       physicalSeries: allFilmsUnfiltered.filter((f) => f.mediaType !== 'digital' && f.itemType === 'series').length,

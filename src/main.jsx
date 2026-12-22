@@ -1,14 +1,14 @@
 import React, { useEffect } from 'react'
 import ReactDOM from 'react-dom/client'
-import App from './App.jsx'
 import Landing from './components/Landing.jsx'
 import ErrorBoundary from './ErrorBoundary.jsx'
 import { AuthProvider, useAuth } from './context/AuthContext.jsx'
 import { ThemeProvider } from './context/ThemeContext.jsx'
 import LoginModal from './components/LoginModal.jsx'
-import AdminUsersModal from './components/AdminUsersModal.jsx'
 import SplashScreen from './components/SplashScreen.jsx'
 import './styles.css'
+const AdminUsersModal = React.lazy(() => import('./components/AdminUsersModal.jsx'))
+const App = React.lazy(() => import('./App.jsx'))
 
 // زمان‌بندی بوت برای عیب‌یابی اپ تلویزیون (لاگ در نوار پایین اپ اندروید دیده میشه)
 const bootT0 = performance.now()
@@ -28,11 +28,11 @@ if ('caches' in window) {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').then((reg) => {
-      reg.update()
+      reg.update().catch(error => console.warn('Service worker update failed', error))
       if (reg.waiting) {
         reg.waiting.postMessage({ type: 'SKIP_WAITING' })
       }
-    })
+    }).catch(error => console.warn('Service worker registration failed', error))
   })
 }
 
@@ -58,7 +58,7 @@ if ('serviceWorker' in navigator) {
 
 function AdminModalMount() {
   const { adminOpen, setAdminOpen } = useAuth()
-  return <AdminUsersModal open={adminOpen} onClose={() => setAdminOpen(false)} />
+  return adminOpen && <React.Suspense fallback={null}><AdminUsersModal open onClose={() => setAdminOpen(false)} /></React.Suspense>
 }
 
 // Logged-out visitors land on the marketing page; only signed-in users see
@@ -70,7 +70,7 @@ function RootView() {
     if (!loading) bootMark('auth ready')
   }, [loading])
   if (loading) return null
-  return isGuest ? <Landing /> : <App />
+  return isGuest ? <Landing /> : <React.Suspense fallback={null}><App /></React.Suspense>
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(

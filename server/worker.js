@@ -3903,7 +3903,9 @@ async function handleFetch(request, env, ctx) {
           }
         }
 
-        return json({ count: imported.length, added, updated, skipped, skippedNoLocation, enriched, addedIds: newlyAddedIds }, 200, corsHeaders)
+        // شکست شمارش نباید نتیجه‌ی ثبت موفق را تغییر دهد.
+        const total = await db.prepare('SELECT COUNT(*) AS total FROM films').first('total').catch(() => null)
+        return json({ count: imported.length, added, updated, total, skipped, skippedNoLocation, enriched, addedIds: newlyAddedIds }, 200, corsHeaders)
       }
 
       // ---- GET /api/export/full (admin) — کل دیتابیس (همه‌ی جدول‌ها) برای مهاجرت.

@@ -632,7 +632,7 @@ app.post('/api/import', upload.single('file'), async (req, res) => {
       }
     }
     writeFilms([...byTitle.values()])
-    res.json({ count: imported.length, added, updated })
+    res.json({ count: imported.length, added, updated, total: byTitle.size })
   } catch (e) {
     res.status(500).json({ error: e.message })
   }

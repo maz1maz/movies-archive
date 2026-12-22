@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useTheme } from '../context/ThemeContext.jsx'
 import { proxyImg } from '../utils/proxyImg.js'
 import { SHOWCASE_POSTERS, HERO_WALL_EXTRA_POSTERS } from '../data/showcasePosters.js'
 import LandingShowcase from './LandingShowcase.jsx'
 import LandingNews from './LandingNews.jsx'
-import CinemaNewsPage from './CinemaNewsPage.jsx'
 import {
   IconStar,
   IconLayers,
@@ -20,6 +19,8 @@ import {
   IconClapper,
   IconTV,
 } from './icons.jsx'
+
+const CinemaNewsPage = lazy(() => import('./CinemaNewsPage.jsx'))
 
 // Real posters from the archive, used for the ambient drifting wall behind
 // the hero and picked for a recognisable, high-rating mix.
@@ -158,13 +159,15 @@ export default function Landing() {
   // هم نشون داده نمی‌شه.
   if (newsOpen) {
     return (
-      <CinemaNewsPage
-        onBack={() => setNewsOpen(false)}
-        onSelectPerson={openLogin}
-        theme={theme}
-        setTheme={setTheme}
-        films={null}
-      />
+      <Suspense fallback={null}>
+        <CinemaNewsPage
+          onBack={() => setNewsOpen(false)}
+          onSelectPerson={openLogin}
+          theme={theme}
+          setTheme={setTheme}
+          films={null}
+        />
+      </Suspense>
     )
   }
 

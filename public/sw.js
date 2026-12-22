@@ -36,22 +36,31 @@ self.addEventListener('fetch', (event) => {
 
   // Poster URLs are cached separately and served cache-first for offline use.
   if (request.method === 'GET' && request.destination === 'image' && url.protocol.startsWith('http')) {
-    event.respondWith(
-      caches.open(POSTER_CACHE).then(async (cache) => {
+    event.respondWith((async () => {
+      // خطای حافظه‌ی کش نباید تصویر سالم شبکه را از دسترس خارج کند.
+      let cache
+      try {
+        cache = await caches.open(POSTER_CACHE)
         const cached = await cache.match(request)
         if (cached) return cached
+      } catch (error) {
+        console.warn('Poster cache read failed', error)
+      }
+      let response
+      try {
+        response = await fetch(request)
+      } catch {
+        return new Response('', { status: 503, statusText: 'Offline' })
+      }
+      if (cache && (response.ok || response.type === 'opaque')) {
         try {
-          const response = await fetch(request)
-          if (response.ok || response.type === 'opaque') {
-            await cache.put(request, response.clone())
-            await trimPosterCache(cache)
-          }
-          return response
-        } catch {
-          return new Response('', { status: 503, statusText: 'Offline' })
+          await cache.put(request, response.clone())
+          await trimPosterCache(cache)
+        } catch (error) {
+          console.warn('Poster cache write failed', error)
         }
-      })
-    )
-    return
+      }
+      return response
+    })())
   }
 })
