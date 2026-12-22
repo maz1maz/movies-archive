@@ -1,3 +1,4 @@
+import { metadataFetch } from './metadataFetch.js'
 import { normalizeTitle } from '../helpers.js'
 import { resolveWikidataLabels, languageCodeToName } from './wikidata.js'
 import { fetchLetterboxdRating } from './letterboxd.js'
@@ -43,7 +44,7 @@ export async function tmdbRequest(path, params, tmdbKey) {
   let status = null
   for (const a of attempts) {
     try {
-      const res = await fetch(a.url, { headers: a.headers, signal: AbortSignal.timeout(8000) })
+      const res = await metadataFetch(a.url, { headers: a.headers, signal: AbortSignal.timeout(8000) })
       if (res.ok) {
         tmdbAuthMode = a.headers.Authorization ? 'bearer' : 'query'
         return { data: await res.json(), status: res.status }
@@ -135,7 +136,7 @@ export async function fetchTmdbExtras(imdbId, itemType, env) {
       : { accept: 'application/json' }
     const finalUrl = useBearer ? url : `${url}${url.includes('?') ? '&' : '?'}api_key=${encodeURIComponent(tmdbKey)}`
     try {
-      const res = await fetch(finalUrl, { headers })
+      const res = await metadataFetch(finalUrl, { headers })
       if (!res.ok) return { data: null, status: res.status }
       return { data: await res.json(), status: res.status }
     } catch (e) {
@@ -266,7 +267,7 @@ export async function fetchDirectorRecommendations(db, name, env) {
     ]
     for (const a of attempts) {
       try {
-        const res = await fetch(a.url, { headers: a.headers })
+        const res = await metadataFetch(a.url, { headers: a.headers })
         if (res.ok) return await res.json()
       } catch {}
     }

@@ -1,3 +1,4 @@
+import { reportClientError } from './utils/reportClientError.js'
 import { Component } from 'react'
 
 // بدون این مؤلفه، هر خطای غیرمنتظره در رندر (مثلاً پاسخ نامعتبر از API)
@@ -14,6 +15,7 @@ export default class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
+    reportClientError('render')
     console.error('App crashed:', error, info)
   }
 

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
 import { sortArchiveByTitle } from './utils/archiveSort.js'
-import { readArchive, readPage } from './utils/readArchive.js'
+import { createSearchCache } from './utils/searchCache.js'
+import { summarizeArchive } from './utils/archiveSummary.js'
+import { syncArchive, readPage } from './utils/readArchive.js'
 import Header from './components/Header.jsx'
 import FilmGrid from './components/FilmGrid.jsx'
 import FilmList from './components/FilmList.jsx'
@@ -293,10 +295,14 @@ export default function App() {
   // درخواست رو قبول می‌کنه.
   const requestIdRef = useRef(0)
   const listRequest = useRef(null)
+  const searchCache = useMemo(() => createSearchCache(), [])
+  const needsList = Boolean(section || selected)
 
   const [totalCount, setTotalCount] = useState(null)
 
-  const loadFilms = () => {
+  const loadFilms = (reuseSearch = false) => {
+    if (!reuseSearch) searchCache.clear()
+    if (!needsList) return
     listRequest.current?.abort()
     listRequest.current = new AbortController()
     setLoading(true)
@@ -323,10 +329,21 @@ export default function App() {
     // pagination سمت سرور — به‌جای دانلود کل بخش و slice کردنش تو مرورگر
     params.set('limit', String(PAGE_SIZE))
     params.set('offset', String((page - 1) * PAGE_SIZE))
-    fetch('/api/films?' + params.toString(), { signal: listRequest.current.signal })
+    const key = params.toString()
+    const generation = searchCache.generation
+    const previous = query.trim() && reuseSearch && searchCache.get(key)
+    if (previous) {
+      setFilms(previous.rows)
+      setTotalCount(previous.total)
+      setLoading(false)
+      return
+    }
+    let resultTotal = null
+    fetch('/api/films?' + key, { signal: listRequest.current.signal })
       .then((r) => {
         const total = r.headers.get('X-Total-Count')
-        if (requestId === requestIdRef.current && total != null) setTotalCount(Number(total))
+        if (total != null) resultTotal = Number(total)
+        if (requestId === requestIdRef.current && total != null) setTotalCount(resultTotal)
         return r.json()
       })
       .then((data) => {
@@ -342,6 +359,7 @@ export default function App() {
           showToast((data && data.error) || 'Failed to load films — previous list kept')
           return
         }
+        if (query.trim() && resultTotal != null) searchCache.put(key, data, resultTotal, generation)
         setFilms(data)
         setLoading(false)
         // نکته: چون این fetch الان همیشه paginated هست (limit/offset)، دیگه
@@ -371,14 +389,15 @@ export default function App() {
     // یک‌حرفی‌ها اصلاً سرچ نمی‌شن.
     const searching = (query || '').trim().length > 0
     if (searching && query.trim().length < 2) { setLoading(false); return }
-    const t = setTimeout(loadFilms, searching ? 350 : 250)
+    if (!needsList) return
+    const t = setTimeout(() => loadFilms(true), searching ? 350 : 250)
     return () => {
       clearTimeout(t)
       listRequest.current?.abort()
       requestIdRef.current++
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, searchIn, genre, subject, loanedOnly, criterionOnly, watched, minRating, decade, drive, sort, alpha, section, page])
+  }, [query, searchIn, genre, subject, loanedOnly, criterionOnly, watched, minRating, decade, drive, sort, alpha, section, page, needsList])
 
   useEffect(() => {
     fetch('/api/genres')
@@ -413,6 +432,7 @@ export default function App() {
   // قفسه‌ها فقط فیلم‌های فیزیکی لازم دارن (~۷ هزار ردیف). فچ کل آرشیو (۱۸ هزار+، ~۴۰ مگ)
   // گاهی روی Worker با exceededMemory می‌ترکه و قفسه خالی می‌شد؛ این لیست سبک‌تره.
   const archiveRequest = useRef(null)
+  const snapshot = useRef(null)
   const shelfRequest = useRef(null)
 
   // فقط هنگام باز کردن قفسه، اطلاعات تازه را جداگانه می‌گیریم.
@@ -429,15 +449,17 @@ export default function App() {
   }, [showLocationBrowser])
 
   const loadAllFilmsUnfiltered = async () => {
+    searchCache.clear()
     archiveRequest.current?.abort()
     const controller = new AbortController()
     archiveRequest.current = controller
     try {
-      const films = await readArchive(controller.signal)
+      const result = await syncArchive(snapshot.current, controller.signal)
       if (controller.signal.aborted) return
       shelfRequest.current?.abort()
       setPhysicalFilms([])
-      setAllFilmsUnfiltered(films)
+      snapshot.current = result.revision == null ? null : result
+      setAllFilmsUnfiltered(result.films)
       setServerCounts(null)
     } catch (error) {
       if (controller.signal.aborted) return
@@ -684,6 +706,7 @@ export default function App() {
         throw new Error(data.error || 'save failed')
       }
       const saved = await res.json()
+      searchCache.clear()
       setFilms((prev) => prev.map((f) => (f.id === id ? saved : f)))
       // لیست کل آرشیو هم همگام بشه — شماره‌ی جایگاه‌ها (تعداد نسخه/محل/عنوان) ازش حساب می‌شن
       setPhysicalFilms((prev) => prev.map((f) => (f.id === id ? saved : f)))
@@ -710,6 +733,7 @@ export default function App() {
     try {
       const res = await fetch('/api/films/' + film.id, { method: 'DELETE' })
       if (!res.ok) throw new Error('delete failed')
+      searchCache.clear()
       setFilms((prev) => prev.filter((f) => f.id !== film.id))
       setPhysicalFilms((prev) => prev.filter((f) => f.id !== film.id))
       setAllFilmsUnfiltered((prev) => prev.filter((f) => f.id !== film.id))
@@ -1082,47 +1106,10 @@ export default function App() {
   // حالا همیشه از همون مودال کامل و وسط‌چین استفاده می‌شه، مثل جاهای دیگه‌ی اپ.
   const useSplitView = false
 
-  const folderCounts = useMemo(() => {
-    // تا رسیدن آرشیو کامل، شمارنده‌های سبک را نشان می‌دهیم.
-    if (serverCounts && !allFilmsUnfiltered.length) return serverCounts
-    return {
-      physical: allFilmsUnfiltered.filter((f) => f.mediaType !== 'digital' && f.itemType !== 'series').length,
-      physicalSeries: allFilmsUnfiltered.filter((f) => f.mediaType !== 'digital' && f.itemType === 'series').length,
-      digital: allFilmsUnfiltered.filter((f) => f.mediaType === 'digital').length,
-      digitalMovies: allFilmsUnfiltered.filter((f) => f.mediaType === 'digital' && f.itemType !== 'series').length,
-      digitalSeries: allFilmsUnfiltered.filter((f) => f.mediaType === 'digital' && f.itemType === 'series').length,
-    }
-  }, [serverCounts, allFilmsUnfiltered])
-  // برای کلاژ پس‌زمینه‌ی صفحات پوشه‌ای: صفحه‌ی اصلی از کل آرشیو، صفحه‌ی
-  // دیجیتال فقط از پوسترهای آیتم‌های دیجیتال
-  const { homePosters, digitalPosters, physicalPosters, physicalSeriesPosters, digitalMoviePosters, digitalSeriesPosters } =
-    useMemo(
-      () => ({
-        homePosters: allFilmsUnfiltered.map((f) => f.poster).filter(Boolean),
-        digitalPosters: allFilmsUnfiltered
-          .filter((f) => f.mediaType === 'digital')
-          .map((f) => f.poster)
-          .filter(Boolean),
-        // برای پس‌زمینه‌ی صفحات محتوا (بعد از انتخاب بخش)، فقط از پوسترهای همون بخش
-        physicalPosters: allFilmsUnfiltered
-          .filter((f) => f.mediaType !== 'digital' && f.itemType !== 'series')
-          .map((f) => f.poster)
-          .filter(Boolean),
-        physicalSeriesPosters: allFilmsUnfiltered
-          .filter((f) => f.mediaType !== 'digital' && f.itemType === 'series')
-          .map((f) => f.poster)
-          .filter(Boolean),
-        digitalMoviePosters: allFilmsUnfiltered
-          .filter((f) => f.mediaType === 'digital' && f.itemType !== 'series')
-          .map((f) => f.poster)
-          .filter(Boolean),
-        digitalSeriesPosters: allFilmsUnfiltered
-          .filter((f) => f.mediaType === 'digital' && f.itemType === 'series')
-          .map((f) => f.poster)
-          .filter(Boolean),
-      }),
-      [allFilmsUnfiltered]
-    )
+  // در یک پیمایش، هم شمارنده‌ها و هم فهرست پوسترهای همه‌ی بخش‌ها آماده می‌شوند.
+  const { counts, homePosters, digitalPosters, physicalPosters, physicalSeriesPosters, digitalMoviePosters, digitalSeriesPosters } =
+    useMemo(() => summarizeArchive(allFilmsUnfiltered), [allFilmsUnfiltered])
+  const folderCounts = serverCounts && !allFilmsUnfiltered.length ? serverCounts : counts
   const sectionPosters =
     section === 'physical'
       ? physicalPosters

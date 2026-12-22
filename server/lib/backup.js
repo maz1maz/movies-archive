@@ -31,18 +31,41 @@ export async function notifyServerError(env, message) {
 // Cloudflare مشکل پیدا کرد (هک/تعلیق/حذف اشتباه)، یه نسخه‌ی کاملاً جدا هم
 // وجود داشته باشه. این بخش نیاز به GITHUB_BACKUP_TOKEN داره (wrangler secret)؛
 // اگه ست نشده باشه، فقط رد می‌شه و بکاپ KV طبق معمول انجام می‌شه.
+// داده‌ی خام و متن JSON کل آرشیو هم‌زمان در حافظه نگهداری نمی‌شوند.
+export async function compressFilms(db, size = 1000) {
+  const { count, revision } = await db.prepare(
+    'SELECT COUNT(*) AS count, (SELECT COALESCE(MAX(revision), 0) FROM archive_changes) AS revision FROM films'
+  ).first()
+  if (!count) throw new Error('Empty film archive')
+  const backedUpAt = new Date().toISOString()
+  const encoder = new TextEncoder()
+  let after = 0, written = 0
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode(`{"backedUpAt":"${backedUpAt}","count":${count},"films":[`))
+    },
+    async pull(controller) {
+      const { results } = await db.prepare('SELECT rowid AS _rid, * FROM films WHERE rowid > ? ORDER BY rowid LIMIT ?').bind(after, size).all()
+      if (!results.length) {
+        const last = await db.prepare('SELECT COALESCE(MAX(revision), 0) AS revision FROM archive_changes').first()
+        if (written !== count || last.revision !== revision) throw new Error('Archive changed during backup')
+        controller.enqueue(encoder.encode(']}'))
+        controller.close()
+        return
+      }
+      after = results[results.length - 1]._rid
+      const text = results.map(({ _rid, ...film }) => JSON.stringify(parseFilmRow(film))).join(',')
+      controller.enqueue(encoder.encode((written ? ',' : '') + text))
+      written += results.length
+    },
+  })
+  const compressed = new Uint8Array(await new Response(stream.pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
+  return { compressed, count, dateKey: backedUpAt.slice(0, 10) }
+}
+
 export async function runDailyBackup(env) {
   const db = env.DB
-  const result = await db
-    .prepare(`SELECT * FROM films ORDER BY (CASE WHEN LOWER(title) LIKE 'the %' THEN SUBSTR(title, 5) ELSE title END) COLLATE NOCASE ASC`)
-    .all()
-  const films = (result.results || []).map(parseFilmRow)
-  const payload = JSON.stringify({ backedUpAt: new Date().toISOString(), count: films.length, films })
-
-  const dateKey = new Date().toISOString().slice(0, 10) // YYYY-MM-DD
-  // KV محدودیت ۲۵ مگابایتی داره؛ دیتای films دیگه از این حد رد شده، پس قبل از
-  // ذخیره gzip می‌کنیم. GET /api/backups/:date موقع خوندن decompress می‌کنه.
-  const compressed = await gzipText(payload)
+  const { compressed, count, dateKey } = await compressFilms(db)
   await env.BACKUPS.put(`backup:${dateKey}`, compressed)
   await env.BACKUPS.put('backup:latest', compressed)
 
@@ -58,12 +81,12 @@ export async function runDailyBackup(env) {
     }
   }
 
-  console.log(`Daily backup: saved ${films.length} films as backup:${dateKey} (${compressed.byteLength} bytes gzipped)`)
+  console.log(`Daily backup: saved ${count} films as backup:${dateKey} (${compressed.byteLength} bytes gzipped)`)
 
   try {
     await pushBackupToGitHub(env, compressed, dateKey)
   } catch (e) {
-    console.log(`GitHub backup skipped/failed: ${e.message}`)
+    console.warn("github_backup_failed")
   }
 
   // هفته‌ای یه‌بار (جمعه) خروجیِ کامل (همه‌ی جدول‌ها) به Google Drive

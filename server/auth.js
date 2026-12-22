@@ -55,7 +55,9 @@ export function parseCookies(request) {
     if (idx === -1) continue
     const k = part.slice(0, idx).trim()
     const v = part.slice(idx + 1).trim()
-    if (k) out[k] = decodeURIComponent(v)
+    if (k) {
+      try { out[k] = decodeURIComponent(v) } catch { continue }
+    }
   }
   return out
 }
@@ -96,11 +98,12 @@ export async function getSessionUser(db, request) {
     .bind(token)
     .first()
   if (!row) return null
-  if (new Date(row.expiresAt).getTime() < Date.now()) {
+  if (!(new Date(row.expiresAt).getTime() > Date.now())) {
     await destroySession(db, token)
     return null
   }
-  return { id: row.id, username: row.username, role: row.role }
+  const user = { id: row.id, username: row.username, role: row.role }
+  return Object.defineProperty(user, 'expiresAt', { value: row.expiresAt })
 }
 
 export function requireAuthResponse(json, corsHeaders) {
@@ -109,4 +112,18 @@ export function requireAuthResponse(json, corsHeaders) {
 
 export function requireAdminResponse(json, corsHeaders) {
   return json({ error: "This action is admin-only" }, 403, corsHeaders)
+}
+
+// تغییر نقش و رمز یا حذف حساب، نشست‌های قبلی را هم باطل می‌کند.
+export async function revokeAndUpdate(db, kv, id, changes) {
+  const [existing] = await db.batch([
+    db.prepare('SELECT token FROM sessions WHERE userId = ?').bind(id),
+    db.prepare('DELETE FROM sessions WHERE userId = ?').bind(id),
+    ...changes,
+  ])
+  if (kv) {
+    await Promise.all(existing.results.map(({ token }) =>
+      kv.delete('sess:' + token).catch(() => console.warn('session_cache_delete_failed'))
+    ))
+  }
 }

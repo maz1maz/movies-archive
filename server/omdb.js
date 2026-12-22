@@ -1,3 +1,4 @@
+import { metadataFetch } from './lib/metadataFetch.js'
 // Optional metadata enrichment from OMDb. Values entered by the collector are
 // never overwritten: OMDb only fills fields that are still empty.
 import { enrichSeriesFromTVMaze } from './tvmaze.js'
@@ -55,18 +56,13 @@ export async function enrichFilm(baseFilm, key, onApiCall, opts = {}) {
     : { apikey: key, t: film.title, type: film.itemType === 'series' ? 'series' : 'movie' }
   if (!film.imdbId && film.year) query.y = String(film.year)
 
-  const res = await fetch(`${BASE}?${new URLSearchParams(query).toString()}`, {
+  const res = await metadataFetch(`${BASE}?${new URLSearchParams(query).toString()}`, {
     signal: AbortSignal.timeout(8000),
     // بدون User-Agent، بعضی هاست‌ها/CDNهای جلوی OMDb درخواست‌های سرورهای
     // ابری (مثل Cloudflare Workers) رو مسدود می‌کنن — حتی با کلید معتبر —
     // چون بدون هدر User-Agent شبیه بات به نظر می‌رسه.
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CinefilioArchive/1.0; personal film archive app)' },
-  })
-  if (onApiCall) {
-    try {
-      await onApiCall()
-    } catch {}
-  }
+  }, onApiCall)
   if (!res.ok) {
     const err = new Error(`OMDb HTTP ${res.status}`)
     err.code = 'OMDB_HTTP_ERROR'

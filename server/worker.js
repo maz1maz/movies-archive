@@ -1,10 +1,13 @@
+import { filmDelta } from './lib/filmDelta.js'
+import { withMetadataCache } from './lib/metadataFetch.js'
 // Cloudflare Workers API — replaces the old Express/Netlify server.
 // Handles all /api/* routes using D1 for persistent storage.
 import { json, rowToFilm, normalizeTitle, EDITABLE, ENRICHABLE_FIELDS, isEmptyMetadata, countSeasonsFromText, decodeHtmlEntities } from './helpers.js'
 import { enrichFilm } from './omdb.js'
 import { fetchTotalSeasons, enrichSeriesFromTVMazeById, fetchTvMazePersonUpcoming } from './tvmaze.js'
 import * as XLSX from 'xlsx'
-import { hashPassword, verifyPassword, getSessionUser, createSession, destroySession, sessionCookieHeader, parseCookies } from './auth.js'
+import { archivePageResponse, browseTotalKey } from './lib/archiveCache.js'
+import { revokeAndUpdate, hashPassword, verifyPassword, getSessionUser, createSession, destroySession, sessionCookieHeader, parseCookies } from './auth.js'
 
 import { notifyServerError, runDailyBackup, gunzipToText, gzipText, fullExportGzipStream, fullExportGzipBytes, uploadBackupToDrive } from './lib/backup.js'
 import { resolveLetterboxdPersonUrl, syncLetterboxdUserToReviews, parseLetterboxdRss, parseLetterboxdBasic, titleToLetterboxdSlug, fetchLetterboxdRating } from './lib/letterboxd.js'
@@ -102,12 +105,14 @@ export default {
     const staleCors = origin && origin === reqUrl.origin ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' } : {}
     let response
     try {
-      response = await handleFetch(request, env, ctx)
+      response = await withMetadataCache(() => handleFetch(request, env, ctx))
     } catch (e) {
+      if (isApi) console.error(JSON.stringify({ event: 'api_exception', method: request.method }))
       if (isApi && looksLikeD1Failure(e?.message)) return staleResponse(request, env, staleCors, json)
       throw e
     }
     if (isApi && response.status >= 500) {
+      console.error(JSON.stringify({ event: 'api_failure', method: request.method, status: response.status, service: reqUrl.pathname.split('/')[2]?.replace(/[^a-z-]/g, '').slice(0, 30) }))
       try {
         const text = await response.clone().text()
         if (looksLikeD1Failure(text)) return staleResponse(request, env, staleCors, json)
@@ -140,7 +145,12 @@ export default {
   // هر روز خودکار (بدون این‌که کاربر دکمه رو بزنه) یه دسته از فیلم‌های
   // بی‌اطلاعات رو enrich می‌کنه — تا سهمیه‌ی روزانه‌ی رایگان OMDb (۱۰۰۰
   // درخواست) تموم بشه یا فیلمی برای enrich کردن نمونه، هرکدوم زودتر.
-  async scheduled(event, env, ctx) {
+  scheduled(event, env, ctx) {
+    return withMetadataCache(() => runScheduled(event, env, ctx))
+  },
+}
+
+async function runScheduled(event, env, ctx) {
     // این تابع با دو زمان‌بندی متفاوت صدا زده می‌شه (به wrangler.jsonc نگاه کن)؛
     // event.cron مشخص می‌کنه کدوم کرون بوده تا کار درست انجام بشه.
     if (event.cron === '0 5 * * 7') {
@@ -159,7 +169,7 @@ export default {
           await notifyServerError(env, `Weekly Letterboxd sync failed for ${u.username}: ${e.message}`).catch(() => {})
         }
       }
-      console.log('Weekly Letterboxd sync:', JSON.stringify(results))
+      console.log('Weekly Letterboxd sync:', results.length)
       return
     }
 
@@ -173,6 +183,7 @@ export default {
       try {
         await runDailyBackup(env)
       } catch (e) {
+        console.error("daily_backup_failed")
         await notifyServerError(env, `Daily backup (cron 0 4 * * *) failed: ${e.message}`).catch(() => {})
         throw e
       }
@@ -225,7 +236,7 @@ export default {
         if (ageMs < wait * 3600000) return
       }
       const r = await run().catch((e) => ({ error: e.message }))
-      console.log(`Cron ${name}:`, JSON.stringify(r))
+      console.log(`Cron ${name} completed`)
       await env.DB
         .prepare("INSERT OR REPLACE INTO cinema_news_cache (key, data, fetchedAt) VALUES (?, ?, datetime('now'))")
         .bind(flagKey, isIdle(r) ? '1' : '0')
@@ -259,7 +270,6 @@ export default {
       // فقط لاگ/نوتیف می‌شه و retry نمی‌شه.
       await notifyServerError(env, `Daily enrichment (cron 0 3 * * *) failed: ${e.message}`).catch(() => {})
     }
-  },
 }
 
 async function handleFetch(request, env, ctx) {
@@ -414,6 +424,14 @@ async function handleFetch(request, env, ctx) {
       return json({ error: 'You need to log in to use the archive' }, 401, corsHeaders)
     }
 
+    // فقط دسته‌ی خطا را ثبت می‌کنیم؛ متن جست‌وجو، نشانی و جزئیات فیلم فرستاده نمی‌شوند.
+    if (method === 'POST' && pathname === '/api/client-error') {
+      const kind = request.headers.get('X-Archive-Error')
+      if (!['render', 'script', 'promise'].includes(kind)) return new Response(null, { status: 400 })
+      console.warn(JSON.stringify({ event: 'client_error', kind }))
+      return new Response(null, { status: 204 })
+    }
+
     // ---- Rate Limiting برای درخواست‌های مهمان (لاگین‌نشده) ----
     // فقط guestها محدود می‌شن؛ کاربر لاگین‌شده (owner) هیچ محدودیتی نداره.
     // شمارنده‌ی sliding-window یک‌دقیقه‌ای رو IP، تو یه KV جدا (RATE_LIMIT) نگه‌داری می‌شه.
@@ -497,7 +515,7 @@ async function handleFetch(request, env, ctx) {
       }
 
       if (method === 'GET' && pathname === '/api/auth/me') {
-        return json({ user: currentUser }, 200, corsHeaders)
+        return json({ user: currentUser }, 200, { ...corsHeaders, 'Cache-Control': 'private, no-store' })
       }
 
       // ---- Admin: user management ----
@@ -535,20 +553,21 @@ async function handleFetch(request, env, ctx) {
         const id = userMatch[1]
         if (method === 'DELETE') {
           if (id === currentUser.id) return json({ error: 'You cannot delete yourself' }, 400, corsHeaders)
-          await db.prepare('DELETE FROM sessions WHERE userId = ?').bind(id).run()
-          await db.prepare('DELETE FROM users WHERE id = ?').bind(id).run()
+          await revokeAndUpdate(db, env.BACKUPS, id, [db.prepare('DELETE FROM users WHERE id = ?').bind(id)])
           return json({ ok: true }, 200, corsHeaders)
         }
         if (method === 'PATCH') {
           const body = await request.json().catch(() => ({}))
+          const changes = []
           if (body.password) {
             if (body.password.length < 6) return json({ error: 'Password must be at least 6 characters' }, 400, corsHeaders)
             const { hash, salt } = await hashPassword(body.password)
-            await db.prepare('UPDATE users SET passwordHash = ?, passwordSalt = ? WHERE id = ?').bind(hash, salt, id).run()
+            changes.push(db.prepare('UPDATE users SET passwordHash = ?, passwordSalt = ? WHERE id = ?').bind(hash, salt, id))
           }
           if (body.role === 'admin' || body.role === 'user' || body.role === 'viewer') {
-            await db.prepare('UPDATE users SET role = ? WHERE id = ?').bind(body.role, id).run()
+            changes.push(db.prepare('UPDATE users SET role = ? WHERE id = ?').bind(body.role, id))
           }
+          if (changes.length) await revokeAndUpdate(db, env.BACKUPS, id, changes)
           return json({ ok: true }, 200, corsHeaders)
         }
       }
@@ -1058,10 +1077,7 @@ async function handleFetch(request, env, ctx) {
         // idx_films_browse_order (migration 0010) فقط offset+limit ردیف خونده می‌شه —
         // به شرط این‌که COUNT(*) OVER() تو همون کوئری نباشه (اون کل بخش رو می‌خونه). پس کل بخش
         // یه بار شمرده و تو KV نگه داشته می‌شه (زیر پیشوند filmscache تا با هر نوشتن پاک بشه).
-        const plainBrowse =
-          isPaginated && mediaType && itemType && !q && !genre && !shelf && !closet && !drive && !alpha && !decade &&
-          !loaned && !criterion && !watched && !minRating && (!sort || sort === 'title_az')
-        const totalKey = plainBrowse ? `${FILMS_CACHE_KEY}:total:${mediaType}|${itemType}` : null
+        const totalKey = browseTotalKey(FILMS_CACHE_KEY, url.searchParams, effectiveSort, isPaginated)
         let knownTotal = null
         if (totalKey && env.BACKUPS) {
           try { knownTotal = await env.BACKUPS.get(totalKey, 'json') } catch {}
@@ -1132,6 +1148,11 @@ async function handleFetch(request, env, ctx) {
         return json(films, 200, headers)
       }
 
+      if (method === 'GET' && pathname === '/api/films/delta') {
+        const delta = await filmDelta(db, url.searchParams.get('since'), parseFilmRow)
+        return json(delta, 200, { ...corsHeaders, 'Cache-Control': 'private, no-store' })
+      }
+
       // ---- GET /api/films/chunk?after=<rowid>&limit=N ----
       // بارگذاری کل آرشیو تکه‌تکه (به‌جای یک پاسخ ~۴۰ مگابایتی که روی Worker با
       // exceededMemory می‌شکست و داشبورد/قفسه‌ها صفر می‌موند). بدون ORDER BY غیر از rowid.
@@ -1139,7 +1160,7 @@ async function handleFetch(request, env, ctx) {
         const after = Math.max(0, parseInt(url.searchParams.get('after') || '0', 10) || 0)
         const lim = Math.min(3000, Math.max(1, parseInt(url.searchParams.get('limit') || '2000', 10) || 2000))
         const rows = await db.prepare('SELECT rowid AS _rid, * FROM films WHERE rowid > ? ORDER BY rowid LIMIT ?').bind(after, lim).all()
-        return json((rows.results || []).map(parseFilmRow), 200, corsHeaders)
+        return archivePageResponse(request, (rows.results || []).map(parseFilmRow), corsHeaders)
       }
 
       // ---- GET /api/films/wikidata-list ----
@@ -2115,7 +2136,7 @@ async function handleFetch(request, env, ctx) {
           }
         }
         if (!results.length && errors.length) {
-          console.error('title-search failed', q, errors)
+          console.error('title_search_failed')
           return json({ error: errors.join(' · ') }, 502, corsHeaders)
         }
         if (cache && results.length) {

@@ -188,6 +188,7 @@ export default function FilmCard({ film, onSelect, onToggleWatch, hasBluray, has
             src={proxyImg(displayedPoster)}
             alt={film.title}
             loading="lazy"
+            decoding="async"
             className="poster-img-fade"
             onError={(e) => {
               if (displayedPoster === film.poster && !fixedPoster) reportBrokenPoster()

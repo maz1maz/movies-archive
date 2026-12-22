@@ -12,18 +12,17 @@ function escapeRegex(s) {
 // می‌کنیم: عنوان دقیق/شروع‌شونده بالاترین امتیاز، match با مرز کلمه بعدی،
 // substring ساده تو عنوان بعدش، و فقط برای عبارت‌های ۳+ حرفی توی
 // بازیگر/کارگردان/ژانر هم می‌گرده (تا کوئری‌های کوتاه شلوغ نشن).
-function matchScore(film, q) {
+function matchScore(film, q, wordBoundaryRe, compact) {
   const title = (film.title || '').toLowerCase()
   const origTitle = (film.originalTitle || '').toLowerCase()
   if (title === q || origTitle === q) return 100
   if (title.startsWith(q) || origTitle.startsWith(q)) return 80
-  const wordBoundaryRe = new RegExp(`\\b${escapeRegex(q)}`, 'i')
   if (wordBoundaryRe.test(title) || wordBoundaryRe.test(origTitle)) return 60
   if (title.includes(q) || origTitle.includes(q)) return 40
   // فاصله‌ها رو نادیده می‌گیریم تا «Davinci» هم با «Da Vinci» match بشه —
   // کاربر دقیقاً یادش نمی‌مونه کجای عنوان فاصله داشت.
   const noSpace = (s) => s.replace(/\s+/g, '')
-  if (q.length >= 4 && (noSpace(title).includes(noSpace(q)) || noSpace(origTitle).includes(noSpace(q)))) return 30
+  if (q.length >= 4 && (noSpace(title).includes(compact) || noSpace(origTitle).includes(compact))) return 30
   if (q.length >= 3) {
     const otherFields = [
       film.director,
@@ -75,17 +74,20 @@ export default function FolderNav({
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (q.length < 2 || !Array.isArray(allFilms)) return []
-    const scored = allFilms
-      .map((f) => ({ film: f, score: matchScore(f, q) }))
-      .filter((s) => s.score > 0)
-      .sort((a, b) => b.score - a.score)
-    const matched = scored.map((s) => s.film)
+    const wordBoundaryRe = new RegExp(`\\b${escapeRegex(q)}`, 'i')
+    const compact = q.replace(/\s+/g, '')
+    const scored = []
+    for (const film of allFilms) {
+      const score = matchScore(film, q, wordBoundaryRe, compact)
+      if (score > 0) scored.push({ film, score })
+    }
+    scored.sort((a, b) => b.score - a.score)
     // فیزیکال و دیجیتالِ همون عنوان (همون سال) دو ردیف جدا تو نتایج بودن —
     // یکی می‌کنیم، بج «Physical + Digital» نشون می‌ده و به رکورد فیزیکال
     // لینک می‌ده (FilmModal خودش نسخه‌ی دیگه رو هم از sibling lookup نشون می‌ده).
     const groups = new Map()
     const order = []
-    for (const f of matched) {
+    for (const { film: f } of scored) {
       const key = `${(f.title || '').trim().toLowerCase()}|${f.year || ''}`
       if (!groups.has(key)) {
         groups.set(key, [])
@@ -95,13 +97,14 @@ export default function FolderNav({
     }
     const deduped = []
     for (const key of order) {
+      if (deduped.length === 30) break
       const group = groups.get(key)
       const physical = group.find((f) => f.mediaType !== 'digital')
       const digital = group.find((f) => f.mediaType === 'digital')
       const primary = physical || digital
       deduped.push({ ...primary, __hasBoth: Boolean(physical && digital) })
     }
-    return deduped.slice(0, 30)
+    return deduped
   }, [query, allFilms])
 
   const searching = query.trim().length >= 2

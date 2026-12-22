@@ -6,7 +6,11 @@ import { AuthProvider, useAuth } from './context/AuthContext.jsx'
 import { ThemeProvider } from './context/ThemeContext.jsx'
 import LoginModal from './components/LoginModal.jsx'
 import SplashScreen from './components/SplashScreen.jsx'
+import { reportClientError } from './utils/reportClientError.js'
 import './styles.css'
+
+window.addEventListener('error', () => reportClientError('script'))
+window.addEventListener('unhandledrejection', () => reportClientError('promise'))
 const AdminUsersModal = React.lazy(() => import('./components/AdminUsersModal.jsx'))
 const App = React.lazy(() => import('./App.jsx'))
 
@@ -65,12 +69,12 @@ function AdminModalMount() {
 // the actual archive. Auth status resolves before the splash screen fades,
 // so there is no flash of the wrong view.
 function RootView() {
-  const { isGuest, loading } = useAuth()
+  const { user, isGuest, loading } = useAuth()
   useEffect(() => {
     if (!loading) bootMark('auth ready')
   }, [loading])
   if (loading) return null
-  return isGuest ? <Landing /> : <React.Suspense fallback={null}><App /></React.Suspense>
+  return isGuest ? <Landing /> : <React.Suspense fallback={null}><App key={user?.id} /></React.Suspense>
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(

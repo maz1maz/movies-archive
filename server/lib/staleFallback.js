@@ -15,9 +15,11 @@ export async function rememberSession(env, request, user) {
   try {
     const token = cookie(request, 'cf_session')
     if (!token || !user || !env.BACKUPS) return
+    const expirationTtl = Math.min(SESSION_TTL, Math.floor((Date.parse(user.expiresAt) - Date.now()) / 1000))
+    if (!(expirationTtl >= 60)) return
     const key = `sess:${token}`
     if (await env.BACKUPS.get(key)) return
-    await env.BACKUPS.put(key, JSON.stringify({ id: user.id, username: user.username, role: user.role }), { expirationTtl: SESSION_TTL })
+    await env.BACKUPS.put(key, JSON.stringify({ id: user.id, username: user.username, role: user.role }), { expirationTtl })
   } catch {}
 }
 

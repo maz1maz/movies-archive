@@ -24,6 +24,18 @@ self.addEventListener('message', (event) => {
   }
 })
 
+// هم‌زمان با دریافت چند پوستر، فقط یک بار فهرست کش را بخوان.
+let pendingTrim
+function scheduleTrim(cache) {
+  if (!pendingTrim) {
+    pendingTrim = new Promise(resolve => setTimeout(resolve, 250)).then(() => {
+      pendingTrim = null
+      return trimPosterCache(cache)
+    })
+  }
+  return pendingTrim
+}
+
 async function trimPosterCache(cache) {
   const keys = await cache.keys()
   if (keys.length <= MAX_POSTERS) return
@@ -53,12 +65,12 @@ self.addEventListener('fetch', (event) => {
         return new Response('', { status: 503, statusText: 'Offline' })
       }
       if (cache && (response.ok || response.type === 'opaque')) {
-        try {
-          await cache.put(request, response.clone())
-          await trimPosterCache(cache)
-        } catch (error) {
-          console.warn('Poster cache write failed', error)
-        }
+        const copy = response.clone()
+        const write = Promise.resolve()
+          .then(() => cache.put(request, copy))
+          .then(() => scheduleTrim(cache))
+          .catch(error => console.warn('Poster cache write failed', error))
+        event.waitUntil(write)
       }
       return response
     })())
