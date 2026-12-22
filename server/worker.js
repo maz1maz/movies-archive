@@ -3263,6 +3263,12 @@ async function handleFetch(request, env, ctx) {
       }
 
       if (method === 'GET' && pathname === '/api/cinema-news') {
+        // لندینگ فقط شش فیلم لازم دارد؛ منتظر ترجمه و تقویم جشنواره‌ها نمی‌مانیم.
+        if (url.searchParams.get('preview') === '1') {
+          const upcoming = await fetchGeneralUpcoming(db, env)
+          const movies = Array.isArray(upcoming?.movies) ? upcoming.movies.slice(0, 6) : []
+          return json({ generalUpcoming: { movies } }, 200, corsHeaders)
+        }
         try {
           // مهمون‌ها (لندینگ پیش از لاگین) فقط بخش‌های عمومی (TMDB/RSS) رو
           // می‌بینن — تولدهای «کالکشن شما» و «در راه (کالکشن شما)» چون از

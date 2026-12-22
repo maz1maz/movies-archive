@@ -20,7 +20,7 @@ export default function LandingNews({ onSeeMore }) {
 
   useEffect(() => {
     let cancelled = false
-    fetch('/api/cinema-news')
+    fetch('/api/cinema-news?preview=1')
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return

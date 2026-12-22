@@ -98,3 +98,15 @@ test('ثبت تغییرات در SQLite و اعتبار بکاپ چندبخشی'
   assert.deepEqual(restored.films.map(f => f.title), ['E','C'])
   assert.ok(!('_rid' in restored.films[0]))
 })
+
+test('پیش‌نمایش عمومی فقط شش فیلم آینده را می‌خواند', async () => {
+  const queries = []
+  const DB = { prepare: sql => ({ bind: key => ({ first: () => {
+    queries.push(key)
+    return { fetchedAt: new Date().toISOString(), data: JSON.stringify({ movies: Array(12).fill({ title: 'show' }), series: [1] }) }
+  } }) }) }
+  const res = await worker.fetch(new Request('https://example.test/api/cinema-news?preview=1'), { DB, TMDB_API_KEY: 'test' }, { waitUntil: () => {} })
+  assert.equal(res.status, 200)
+  assert.deepEqual(queries, ['general_upcoming'])
+  assert.deepEqual(await res.json(), { generalUpcoming: { movies: Array(6).fill({ title: 'show' }) } })
+})
