@@ -1,3 +1,4 @@
+import { shelfWindow } from '../utils/shelfWindow.js'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { sortKey, compareTitles } from '../utils/shelfOrder.js'
 import { sectionCapacity, sectionNumsFor, ENFORCE_SECTION_CAPACITY } from '../utils/sectionCapacity.js'
@@ -306,15 +307,6 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
   const [moveTarget, setMoveTarget] = useState(null) // {mode:'section'|'row', closet, row, shelf} | null
   const [relocating, setRelocating] = useState(false)
   useEffect(() => setMoveTarget(null), [closet, row, shelf])
-  // فیلمی که با کلیک رو برچسب موقعیت اومدیم: جلدش با کلاس React باز نگه داشته می‌شه
-  // (نه دستکاری DOM)، تا با اندازه‌گیری دوباره‌ی قفسه (تغییر تعداد جلد تو ردیف)
-  // که جلدها رو دوباره می‌سازه، باز بودنش از بین نره. با اولین هاور رو قفسه آزاد می‌شه.
-  const [focusId, setFocusId] = useState(focusFilm?.id ?? null)
-  useEffect(() => {
-    if (!focusId) return
-    const el = shelfRef.current?.querySelector(`.bluray-case[data-film-id="${CSS.escape(String(focusId))}"]`)
-    el?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' })
-  }, [focusId, casesPerRow, spineWidth, shelfEl])
   const bulkMove = async (ids, c, r, s) => {
     const res = await fetch('/api/films/bulk-move', {
       method: 'POST',
@@ -471,6 +463,31 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
     const ghosts = free
     return [...shelfCases, ...Array.from({ length: ghosts }, (_, i) => ({ ghost: true, ghostIdx: i }))]
   }, [shelfCases, currentSection, casesPerRow])
+
+  const [focusId, setFocusId] = useState(focusFilm?.id ?? null)
+  const windowOnShelf = useMemo(() => shelfWindow(shelfCases, focusId), [shelfCases, focusId])
+  const rowSize = windowOnShelf ? shelfSlots.length : casesPerRow
+  const [viewWidth, setViewWidth] = useState(0)
+  useLayoutEffect(() => {
+    if (!windowOnShelf || !shelfEl) return
+    const scroller = shelfEl.querySelector('.shelf-focus-track')
+    if (!scroller) return
+    const update = () => setViewWidth(scroller.clientWidth)
+    update()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(update)
+    observer.observe(scroller)
+    return () => observer.disconnect()
+  }, [shelfEl, Boolean(windowOnShelf)])
+  const fitScale = (viewWidth - 22) / (430 * (windowOnShelf?.open.size || 1))
+  // روی نمایشگر کوچک یک جلد خوانا در مرکز می‌ماند و بقیه با اسکرول دیده می‌شوند.
+  const focusScale = Math.min(shelfScale, fitScale >= 0.5 ? fitScale : Math.max(0.5, Math.min(0.65, (viewWidth - 6) / 430)))
+  useLayoutEffect(() => {
+    if (!windowOnShelf || !viewWidth) return
+    const el = shelfEl?.querySelector('.shelf-focus-target')
+    if (!el) return
+    el.scrollIntoView({ block: 'center', inline: 'center' })
+  }, [shelfEl, windowOnShelf?.center, windowOnShelf?.open.size, viewWidth, focusScale, spineWidth])
 
   const selectCloset = (v) => {
     setCloset(v)
@@ -1505,6 +1522,11 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                     <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: 'var(--text)' }}>
                       Closet {closet} · Row {row} · Section {shelf}
                     </h3>
+                    {windowOnShelf && (
+                      <button type="button" className="shelf-focus-reset" onClick={() => setFocusId(null)}>
+                        Show spines
+                      </button>
+                    )}
                     <span style={{ fontSize: '12.5px', color: 'var(--muted)', fontWeight: 600 }}>
                       {shelfFilms.length} titles ({shelfCopiesCount} copies)
                     </span>
@@ -1513,19 +1535,22 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                     <div className="shelf-overhead-light" />
                     <div className="cinema-wood-shelf" style={{ '--spine-scale': shelfScale, ...(spineWidth ? { '--spine-w': `${spineWidth}px` } : {}) }} ref={shelfRefCb}>
                       <div className="shelf-inner-shadow" />
-                      <div className="bluray-shelf" id="shelf">
-                        {Array.from({ length: Math.ceil(shelfSlots.length / casesPerRow) }, (_, rowIdx) => (
+                      <div className={windowOnShelf ? 'bluray-shelf shelf-focus-track' : 'bluray-shelf'} id="shelf"
+                        style={windowOnShelf ? { '--spine-scale': focusScale } : undefined}>
+                        {Array.from({ length: Math.ceil(shelfSlots.length / rowSize) }, (_, rowIdx) => (
                         <div className="bluray-shelf-group" key={rowIdx}>
                         <div
-                          className={`bluray-shelf-row${focusId && shelfSlots.slice(rowIdx * casesPerRow, (rowIdx + 1) * casesPerRow).some((sl) => !sl.ghost && sl.f.id === focusId && sl.copyIdx === 0) ? ' has-open' : ''}`}
-                          onMouseOver={(e) => {
-                            if (focusId) setFocusId(null)
-                            shelfHover.onMouseOver(e)
-                          }}
-                          onMouseLeave={shelfHover.onMouseLeave}
-                          onClick={shelfHover.onClick}
+                          className={windowOnShelf ? 'bluray-shelf-row has-open' : 'bluray-shelf-row'}
+                          onMouseOver={windowOnShelf ? undefined : shelfHover.onMouseOver}
+                          onMouseLeave={windowOnShelf ? undefined : shelfHover.onMouseLeave}
+                          onClick={windowOnShelf ? (e) => {
+                            const el = e.target.closest('.bluray-case[data-film-id]')
+                            if (!el) return
+                            if (el.classList.contains('is-open')) shelfHover.onClick(e)
+                            else setFocusId(el.dataset.filmId)
+                          } : shelfHover.onClick}
                         >
-                        {shelfSlots.slice(rowIdx * casesPerRow, (rowIdx + 1) * casesPerRow).map((slot, itemIdx) => {
+                        {shelfSlots.slice(rowIdx * rowSize, (rowIdx + 1) * rowSize).map((slot, itemIdx) => {
                           if (slot.ghost) {
                             return <div key={`ghost-${slot.ghostIdx}`} className="bluray-case bluray-case-ghost" aria-hidden="true" />
                           }
@@ -1539,7 +1564,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                           return (
                             <div
                               key={`${f.id}-${copyIdx}`}
-                              className={`bluray-case ${isCriterion ? 'criterion' : is4k ? 'four-k' : isSteelbook ? 'steelbook' : ''}${focusId && f.id === focusId && copyIdx === 0 ? ' is-open' : ''}`}
+                              className={`bluray-case ${isCriterion ? 'criterion' : is4k ? 'four-k' : isSteelbook ? 'steelbook' : ''}${windowOnShelf?.open.has(itemIdx) ? ' is-open' : ''}${windowOnShelf?.center === itemIdx ? ' shelf-focus-target' : ''}`}
                               data-film-id={f.id}
                               style={{
                                 backgroundColor: style.bg,
@@ -1548,20 +1573,24 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                               }}
                               title={`${f.title} (${f.year || 'N/A'}) — Dir: ${f.director || 'Unknown'}${copyCount > 1 ? ` — copy ${copyIdx + 1}/${copyCount}` : ''}`}
                             >
-                              <SpineCase film={f} style={style} copyIdx={copyIdx} copyCount={copyCount} onOpen={onSelectFilm} slot={rowIdx * casesPerRow + itemIdx + 1} />
+                              <SpineCase film={f} style={style} copyIdx={copyIdx} copyCount={copyCount} onOpen={onSelectFilm} slot={rowIdx * rowSize + itemIdx + 1} />
                             </div>
                           )
                         })}
                         </div>
                         {/* شماره‌ی جایگاه (۱ تا ظرفیت) زیر هر جلد */}
                         <div className="shelf-slot-numbers">
-                          {shelfSlots.slice(rowIdx * casesPerRow, (rowIdx + 1) * casesPerRow).map((slot, i) => (
+                          {shelfSlots.slice(rowIdx * rowSize, (rowIdx + 1) * rowSize).map((slot, i) => (
                             <span
                               key={i}
-                              className={slot.ghost ? 'is-empty-slot' : ''}
+                              className={slot.ghost ? 'is-empty-slot' : windowOnShelf?.open.has(i) ? (windowOnShelf.center === i ? 'focus-slot active' : 'focus-slot') : ''}
                               onClick={(e) => {
                                 // کلیک رو شماره: جلد همون جایگاه باز می‌شه
                                 if (slot.ghost) return
+                                if (windowOnShelf) {
+                                  setFocusId(slot.f.id)
+                                  return
+                                }
                                 const rowEl = e.currentTarget.closest('.bluray-shelf-group')?.querySelector('.bluray-shelf-row')
                                 const caseEl = rowEl?.children[i]
                                 if (!caseEl) return
@@ -1570,7 +1599,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                                 rowEl.classList.add('has-open')
                               }}
                             >
-                              {rowIdx * casesPerRow + i + 1}
+                              {rowIdx * rowSize + i + 1}
                             </span>
                           ))}
                         </div>

@@ -12165,3 +12165,54 @@ a.cine-collection-poster-btn {
 .card-location { min-height: 20px; font-variant-numeric: tabular-nums; }
 .card-location-slot { min-width: 2ch; }
 .card-title, .card-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* نمای مستقیم از برچسب محل فیلم؛ با حرکت نشانگر بسته نمی‌شود. */
+.cinema-wood-shelf .shelf-focus-track {
+  --case-h: calc(330px * var(--spine-scale));
+  --open-width: calc(430px * var(--spine-scale));
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #987438 transparent;
+  padding-block: 5px;
+  direction: ltr;
+}
+.shelf-focus-track .bluray-shelf-group {
+  width: max-content;
+  padding-inline: 4px;
+}
+.shelf-focus-track .bluray-shelf-row .bluray-case {
+  flex-shrink: 0;
+  transition: opacity .25s;
+}
+.cinema-wood-shelf .shelf-focus-track .bluray-case.is-open,
+.shelf-focus-track .shelf-slot-numbers .focus-slot {
+  flex: 0 0 var(--open-width);
+}
+.shelf-focus-track .bluray-case.is-open:not(.shelf-focus-target) {
+  opacity: .89;
+}
+.shelf-focus-track .bluray-case.is-open:hover { opacity: 1; }
+.shelf-focus-track .shelf-focus-target {
+  outline: 2px solid #e7bc45;
+  outline-offset: 0;
+  z-index: 3;
+}
+.shelf-focus-track .shelf-slot-numbers .focus-slot {
+  opacity: 1;
+  color: #ede2cb;
+  font-size: 12px;
+}
+.shelf-focus-track .shelf-slot-numbers .active {
+  font-weight: 800;
+  color: #f1c547;
+}
+.shelf-focus-reset {
+  border: 1px solid #aa8439;
+  color: var(--text);
+  background: transparent;
+  border-radius: 18px;
+  padding: 5px 11px;
+  font-size: 12px;
+  cursor: pointer;
+}
