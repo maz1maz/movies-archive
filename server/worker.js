@@ -357,6 +357,8 @@ async function handleFetch(request, env, ctx) {
     }
     const needsLocation = (film) => {
       if (!film || film.mediaType === 'digital') return false
+      // سریال بلوری کمدهای جدای خودش رو داره (بعداً تعریف می‌شه) — جا اجباری نیست
+      if (film.itemType === 'series') return false
       if (!SHELVED_LETTERS.has(shelfLetterOf(film.title))) return false
       return !(film.closet && film.row && film.shelf)
     }

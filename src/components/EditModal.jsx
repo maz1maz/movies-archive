@@ -453,7 +453,7 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
   // اگه عنوان عوض شد و کاربر جا رو دستی عوض نکرده بود، جا هم دوباره حساب می‌شه.
   const autoSpotRef = useRef(null)
   const autoSpot = (() => {
-    if (!isNew || form.mediaType !== 'physical' || !isShelvedLetter(form.title)) return null
+    if (!isNew || form.mediaType !== 'physical' || form.itemType === 'series' || !isShelvedLetter(form.title)) return null
     return suggestShelfSpot(existingFilms, form.title)
   })()
   useEffect(() => {
@@ -497,7 +497,7 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
     }
     // فیلم فیزیکی حروف چیده‌شده باید جا داشته باشه: اگه انتخاب نشده، جای الفبایی پیشنهاد می‌شه و تأیید می‌گیریم
     let spot = null
-    if (form.mediaType === 'physical' && isShelvedLetter(form.title) && !(form.closet && form.row && form.shelf)) {
+    if (form.mediaType === 'physical' && form.itemType !== 'series' && isShelvedLetter(form.title) && !(form.closet && form.row && form.shelf)) {
       spot = suggestShelfSpot(existingFilms, form.title)
       if (!spot) {
         window.alert(`Films starting with "${shelfLetterOf(form.title)}" are already shelved — choose Closet, Row and Section before saving.`)
@@ -513,6 +513,7 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
     if (
       !isNew &&
       form.mediaType === 'physical' &&
+      form.itemType !== 'series' &&
       film.closet &&
       form.title.trim() !== String(film.title || '').trim() &&
       (isShelvedLetter(form.title) || isShelvedLetter(film.title)) &&
