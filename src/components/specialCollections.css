@@ -34,3 +34,4 @@
 .sc-page .sc-status,.sc-page .sc-summary b {color:color-mix(in srgb,var(--state) 66%,var(--text));font-weight:700}
 .sc-page .sc-order {background:#38dc87;color:#062b18;border:1px solid #42e291;font-weight:750}
 .sc-page .sc-order:hover {background:#67efab;color:#062b18}
+.sc-imdb {display:block;border-radius:7px;color:inherit;text-decoration:none}.sc-imdb img{display:block}.sc-imdb:is(:hover,:focus-visible){outline:2px solid var(--accent);outline-offset:3px}

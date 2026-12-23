@@ -43,7 +43,13 @@ function Poster({movie,art}) {
     observer.observe(ref.current)
     return ()=>{observer.disconnect();controller.abort()}
   },[movie,art,url])
-  return art || url ? <img loading="lazy" src={proxyImg(art || url)} alt="" /> : <div ref={ref} className="sc-year">{movie.year}</div>
+  const poster = art || url ? <img loading="lazy" src={proxyImg(art || url)} alt="" /> : <div ref={ref} className="sc-year">{movie.year}</div>
+  if (!isMissing(movie)) return poster
+  const params = new URLSearchParams({title:movie.title,year:String(movie.year)})
+  if (movie.tmdbId) params.set('tmdbId',movie.tmdbId)
+  const href = /^tt[0-9]+$/.test(movie.imdbId) ? 'https://www.imdb.com/title/'+movie.imdbId+'/' : '/api/imdb-go?type=movie&'+params
+  const label = 'Open '+movie.title+' ('+movie.year+') on IMDb'
+  return <a className="sc-imdb" href={href} target="_blank" rel="noopener noreferrer" title={label} aria-label={label}>{poster}</a>
 }
 
 async function exportOrders(items) {

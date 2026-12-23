@@ -2751,6 +2751,14 @@ async function handleFetch(request, env, ctx) {
           : `https://www.imdb.com/find/?q=${encodeURIComponent(`${title} ${year || ''}`.trim())}&s=tt`
         const go = (to) => new Response(null, { status: 302, headers: { Location: to, 'Cache-Control': 'private, max-age=3600' } })
         if ((!name && !title) || !env.TMDB_API_KEY) return go(fallback)
+        const movieId = url.searchParams.get('tmdbId')
+        if (!name && type === 'movie' && /^[1-9][0-9]{0,9}$/.test(movieId)) {
+          try {
+            const {data} = await tmdbRequest('/movie/'+movieId+'/external_ids',{},env.TMDB_API_KEY)
+            if (/^tt[0-9]+$/.test(data?.imdb_id)) return go('https://www.imdb.com/title/'+data.imdb_id+'/')
+          } catch {}
+          return go(fallback)
+        }
         const cacheKey = `imdbgo:${name ? `nm:${name.toLowerCase()}` : `tt:${title.toLowerCase()}|${year || ''}|${type || ''}`}`
         try {
           const hit = env.BACKUPS ? await env.BACKUPS.get(cacheKey) : null
