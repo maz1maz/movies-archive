@@ -16,7 +16,7 @@ if (!executablePath) {
 const browser = await chromium.launch({ executablePath, headless: true })
 const counts = { physical: 7171, physicalSeries: 5, digitalMovies: 10976, digitalSeries: 667, digital: 11643 }
 try {
-  await Promise.all([390, 1366].flatMap(width => [true, false].map(async member => {
+  await Promise.all([320, 390, 430, 1366].flatMap(width => ([390,1366].includes(width) ? [true,false] : [true]).map(async member => {
     const page = await browser.newPage({ viewport: { width, height: 900 }, serviceWorkers: 'block' })
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
@@ -46,7 +46,14 @@ try {
     if (member) {
       await page.waitForFunction(() => document.querySelector('.folder-nav-stat-value')?.textContent === '7171')
       assert.deepEqual(await page.locator('.folder-nav-stat-value').allTextContents(), ['7171', '11643', '672'])
-      if (width < 860) await page.locator('.folder-nav-stats').click()
+      if (width < 860) {
+        const stats = page.locator('.folder-nav-stats')
+        assert.equal(await stats.getAttribute('aria-expanded'), 'true')
+        await stats.click()
+        assert.equal(await stats.getAttribute('aria-expanded'), 'false')
+        await stats.click()
+        assert.ok(await page.locator('.folder-card').evaluateAll(cards=>cards.every(c=>c.scrollWidth<=c.clientWidth+1 && c.clientHeight>=44)))
+      }
       assert.equal(await page.locator('.folder-card:visible').count(), 10)
     }
     const boxes = await page.locator(member ? '.folder-card' : '.landing-h1,.landing-nav-cta').evaluateAll(
@@ -59,6 +66,13 @@ try {
     }
     const shot = await page.screenshot()
     console.log('layout', width, member ? 'archive' : 'guest', createHash('sha256').update(shot).digest('hex').slice(0, 12))
+    if (member && width < 860) {
+      const input = page.locator('.folder-nav-search-outer input')
+      await input.fill('zztest')
+      await page.locator('.folder-nav-search-results').waitFor({timeout:5000})
+      await page.locator('.folder-nav-search-outer .search-clear').click()
+      assert.equal(await page.locator('.folder-card:visible').count(),10)
+    }
     assert.deepEqual(errors, [])
     await page.close()
   })))

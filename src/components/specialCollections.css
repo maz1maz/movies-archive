@@ -35,3 +35,8 @@
 .sc-page .sc-order {background:#38dc87;color:#062b18;border:1px solid #42e291;font-weight:750}
 .sc-page .sc-order:hover {background:#67efab;color:#062b18}
 .sc-imdb {display:block;border-radius:7px;color:inherit;text-decoration:none}.sc-imdb img{display:block}.sc-imdb:is(:hover,:focus-visible){outline:2px solid var(--accent);outline-offset:3px}
+.sc-page :is(button,input,select,.sc-copy,.sc-grid,.sc-summary,.sc-note) {font-family:var(--font-sans)}
+.sc-page .sc-copy h3 {font:600 16px/1.45 var(--font-sans)}
+.sc-page .sc-tabs button:not(.btn) {font:500 14px/1.35 var(--font-sans)}
+.sc-page .sc-copy small,.sc-page .sc-note {font-size:13px}
+@media(max-width:760px){.sc-page .sc-tabs button:not(.btn){flex-basis:40%;font-size:13px}.sc-page .sc-tools .input {font-size:16px}}

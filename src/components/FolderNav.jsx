@@ -64,12 +64,7 @@ export default function FolderNav({
   onOpenFilm,
 }) {
   const [query, setQuery] = useState('')
-  // رو دسکتاپ (صفحه‌ی عریض)، چیدمان کنار-هم (brand + grid) طراحی شده بود؛
-  // اگه پیش‌فرض بسته باشه، فقط یه ستون کوچیک وسط یه صفحه‌ی خالی می‌مونه.
-  // پس فقط رو موبایل (صفحه‌ی باریک) پیش‌فرض بسته‌ست، دسکتاپ همیشه بازه.
-  const [browseOpen, setBrowseOpen] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(min-width: 860px)').matches
-  )
+  const [browseOpen, setBrowseOpen] = useState(true)
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()

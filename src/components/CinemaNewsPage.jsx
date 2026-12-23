@@ -325,21 +325,35 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState('news')
 
+  const [attempt, setAttempt] = useState(0)
+  const [failed, setFailed] = useState(false)
+  const [feed, setFeed] = useState('all')
   useEffect(() => {
-    let cancelled = false
-    fetch('/api/cinema-news')
-      .then((r) => r.json())
-      .then((d) => !cancelled && setData(d))
-      .catch(
-        () =>
-          !cancelled &&
-          setData({ birthdays: [], upcoming: [], trailers: [], headlines: [], headlinesFa: [], generalUpcoming: { movies: [], series: [] }, festivals: [] })
-      )
-      .finally(() => !cancelled && setLoading(false))
+    const controller = new AbortController()
+    let active = true
+    const timer = setTimeout(() => controller.abort(), 30000)
+    setLoading(true)
+    setFailed(false)
+    fetch('/api/cinema-news', {signal:controller.signal})
+      .then(r => {
+        if (!r.ok) throw new Error()
+        return r.json()
+      })
+      .then(d => {
+        if (!d || d.error) throw new Error()
+        if (active) setData(d)
+      })
+      .catch(() => { if (active) setFailed(true) })
+      .finally(() => {
+        clearTimeout(timer)
+        if (active) setLoading(false)
+      })
     return () => {
-      cancelled = true
+      active = false
+      clearTimeout(timer)
+      controller.abort()
     }
-  }, [])
+  }, [attempt])
 
   const birthdays = data?.birthdays || []
   const upcoming = data?.upcoming || []
@@ -424,7 +438,7 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
           {TABS.map((t) => {
             const Icon = t.icon
             return (
-              <button key={t.key} className={tab === t.key ? 'active' : ''} onClick={() => setTab(t.key)} title={t.label}>
+              <button key={t.key} aria-pressed={tab === t.key} className={tab === t.key ? 'active' : ''} onClick={() => setTab(t.key)} title={t.label}>
                 <Icon width={14} height={14} />
                 <span className="dashboard-tab-label">{t.label}</span>
               </button>
@@ -432,16 +446,22 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
           })}
         </nav>
 
-        {loading && <p className="person-extras-loading">Loading cinema news…</p>}
+        {loading && <div role="status" className="news-loading">
+          Loading cinema news...
+          <div aria-hidden="true"><i/><i/><i/></div>
+        </div>}
+        {failed && <div role="alert" className="news-loading">
+          Could not load cinema news. <button className="btn btn-ghost" onClick={()=>setAttempt(n=>n+1)}>Retry</button>
+        </div>}
 
-        {nothingFound && (
+        {!failed && nothingFound && (
           <p className="person-subtitle" style={{ marginTop: 12 }}>
             Nothing to show yet — birthdays fill in as you open actor/director pages, and TMDB keys are needed for
             upcoming titles &amp; trailers.
           </p>
         )}
 
-        {!loading && !nothingFound && !tabHasContent[tab] && (
+        {!failed && !loading && !nothingFound && !tabHasContent[tab] && (
           <p className="person-subtitle" style={{ marginTop: 12 }}>
             Nothing here yet.
           </p>
@@ -453,7 +473,11 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
               <p className="cinema-news-updated-meta">
                 {newsUpdatedAt ? `Updated ${newsUpdatedAt}` : 'Updated recently'} · refreshes every 6 hours
               </p>
-              <div className="stats-section-row cinema-news-row-3">
+              <div className="news-filter" role="group" aria-label="Headlines">
+                {Object.entries({all:'All',movies:'Movies',series:'Series',fa:'\u0641\u0627\u0631\u0633\u06cc'}).map(([key,label])=>
+                  <button className="btn btn-ghost" key={key} aria-pressed={feed===key} onClick={()=>setFeed(key)}>{label}</button>)}
+              </div>
+              <div className="stats-section-row cinema-news-row-3 news-columns" data-feed={feed}>
               <div className="stats-box">
                 <h3>
                   <IconNewspaper width={15} height={15} /> Movie news
