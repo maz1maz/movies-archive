@@ -66,7 +66,7 @@ function Order({movie,onAdded}) {
       setLabel(result.alreadyExists ? 'On order list' : 'Added ✓')
     } catch { setLabel('Retry order') }
   }
-  return <button type="button" className="btn btn-ghost" onClick={save} disabled={!['＋ Order','Retry order'].includes(label)}>{label}</button>
+  return <button type="button" className="btn sc-order" onClick={save} disabled={!['＋ Order','Retry order'].includes(label)}>{label}</button>
 }
 
 function Results({ rows, initial = 'missing', onOpenFilm, canOrder, orders, onAdded, onSource, hideSummary = false }) {
@@ -95,7 +95,7 @@ function Results({ rows, initial = 'missing', onOpenFilm, canOrder, orders, onAd
       {visible.slice(0,limit).map(r=>{
         const target = r.film || r.possible
         const art = target?.poster || r.poster
-        return <article className="sc-film" key={r.id}>
+        return <article className="sc-film" data-state={r.possible ? "review" : r.physical ? "owned" : "missing"} key={r.id}>
           <Poster key={orderKey(r)} movie={r} art={art} />
           <div className="sc-copy">
             <small>{r.year} {r.director && ' · ' + r.director}</small>
@@ -103,8 +103,8 @@ function Results({ rows, initial = 'missing', onOpenFilm, canOrder, orders, onAd
             <div className="sc-badges">{[...r.sources].map(source=>onSource ?
               <button type="button" onClick={()=>onSource(source)} key={source}>{source}</button> :
               <span key={source}>{source}</span>)}</div>
-            <small>{r.possible ? 'Possible match · ' + target.title + ' (' + (target.year || '?') + ')' :
-              [r.physical && 'Blu-ray', r.watched && 'Watched'].filter(Boolean).join(' · ') || 'Missing'}</small>
+            <small className="sc-status">{r.possible ? 'Possible match · ' + target.title + ' (' + (target.year || '?') + ')' :
+              [r.physical && 'Owned on Blu-ray', r.watched && 'Watched'].filter(Boolean).join(' · ') || 'Missing Blu-ray'}</small>
           </div>
           <div className="sc-actions">
             {target && <button className="btn btn-ghost" onClick={()=>onOpenFilm(target)}>{r.possible ? 'Check' : 'Open'}</button>}
@@ -155,7 +155,7 @@ function RemoteList({ index, director, ...actions }) {
       {failed ? <button className="btn btn-ghost" onClick={()=>choose({...picked})}>TMDB unavailable · Retry</button>
         : !data ? <p role="status">Checking TMDB…</p>
         : data.choices?.length ? <div className="sc-grid">{data.choices.map(p=><button key={p.id} onClick={()=>choose({...picked,person:String(p.id)})}>{p.name} · {p.known || p.id}</button>)}</div>
-        : rows.length ? <Results rows={rows} {...actions} /> : <p className="sc-note">No released credits found. Coverage unknown.</p>}
+        : rows.length ? <Results rows={rows} initial="all" {...actions} /> : <p className="sc-note">No released credits found. Coverage unknown.</p>}
     </>}
   </>
 }

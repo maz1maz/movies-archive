@@ -23,3 +23,14 @@
 .sc-actions {display:flex;gap:6px;flex-wrap:wrap}
 @media(max-width:640px){.sc-tabs button {flex:1 1 125px;font-size:13px}.sc-summary>* {flex-basis:28%}.sc-actions{width:100%}.sc-page .dashboard-title{font-size:32px}}
 .sc-page .sc-badges button:not(.btn):hover {color:#161616}.sc-page .sc-tools .input {background:var(--surface);color:var(--text);border:1px solid var(--border);padding:10px;border-radius:10px}
+.sc-film[data-state=owned],.sc-summary>div:first-child {--state:#439fff}
+.sc-film[data-state=missing],.sc-summary>div:nth-child(2) {--state:#f75c66}
+.sc-film[data-state=review],.sc-summary>div:nth-child(3) {--state:#eab628}
+.sc-page .sc-film[data-state],.sc-page .sc-summary>div {
+  border-color:color-mix(in srgb,var(--state) 52%,transparent);
+  background:color-mix(in srgb,var(--state) 9%,var(--surface));
+}
+.sc-page .sc-film[data-state] {border-inline-start:4px solid var(--state)}
+.sc-page .sc-status,.sc-page .sc-summary b {color:color-mix(in srgb,var(--state) 66%,var(--text));font-weight:700}
+.sc-page .sc-order {background:#38dc87;color:#062b18;border:1px solid #42e291;font-weight:750}
+.sc-page .sc-order:hover {background:#67efab;color:#062b18}
