@@ -48,7 +48,7 @@ export function archiveIndex(films) {
     map.get(value).push(f)
   }
   for (const film of films) {
-    if (film.itemType === 'series') continue
+    if (film.mediaType === 'digital' || film.itemType === 'series') continue
     for (const t of new Set([normalize(film.title), normalize(film.originalTitle)])) if (t) add(byTitle,t,film)
     if (film.imdbId) add(byImdb,film.imdbId,film)
     for (const name of names(film.director)) directors.set(name, (directors.get(name) || 0) + 1)
@@ -81,16 +81,15 @@ export function compareList(index, lists) {
     }
     const owned = [...hits]
     const physical = owned.find(f => f.mediaType !== 'digital')
-    const digital = owned.find(f => f.mediaType === 'digital')
     const possible = !owned.length && candidates.find(f => (!f.year || Math.abs(f.year - movie.year) === 1) && !(movie.imdbId && f.imdbId && movie.imdbId !== f.imdbId))
-    return { ...movie, physical, digital, film:physical || digital, watched:owned.some(f=>f.watched), possible }
+    return { ...movie, physical, film:physical, watched:owned.some(f=>f.watched), possible }
   })
 }
 
 export function coverage(rows) {
   const count = prop => rows.filter(r => r[prop]).length
   const owned = count('film'), review = count('possible')
-  return { total:rows.length, owned, physical:count('physical'), digital:count('digital'), watched:count('watched'),
+  return { total:rows.length, owned, physical:count('physical'), watched:count('watched'),
     review, missing:rows.length-owned-review, percent:rows.length ? Math.round(owned*100/rows.length) : null }
 }
 

@@ -22,3 +22,4 @@
 .sc-page .sc-badges :is(button:not(.btn),span) {font-size:12px;padding:7px;color:var(--accent);overflow-wrap:anywhere;max-width:100%}
 .sc-actions {display:flex;gap:6px;flex-wrap:wrap}
 @media(max-width:640px){.sc-tabs button {flex:1 1 125px;font-size:13px}.sc-summary>* {flex-basis:28%}.sc-actions{width:100%}.sc-page .dashboard-title{font-size:32px}}
+.sc-page .sc-badges button:not(.btn):hover {color:#161616}.sc-page .sc-tools .input {background:var(--surface);color:var(--text);border:1px solid var(--border);padding:10px;border-radius:10px}
