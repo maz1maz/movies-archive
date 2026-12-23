@@ -3,7 +3,7 @@
 // files are simple enough that a small hand-rolled parser is enough and
 // keeps bundle size down.
 
-function parseCsv(text) {
+export function parseCsv(text) {
   const rows = []
   let row = []
   let field = ''

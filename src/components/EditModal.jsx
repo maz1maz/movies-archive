@@ -676,9 +676,9 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
             {!isNew && onDelete && (
               confirmingDelete ? (
                 <span className="edit-delete-confirm">
-                  <span>Delete this film permanently?</span>
+                  <span>Move this film to the recycle bin?</span>
                   <button className="btn btn-danger" onClick={() => onDelete(film)}>
-                    Yes, delete
+                    Move to bin
                   </button>
                   <button className="btn btn-ghost" onClick={() => setConfirmingDelete(false)}>
                     Cancel

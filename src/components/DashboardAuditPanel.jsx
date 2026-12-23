@@ -4,6 +4,7 @@ const ACTION_LABEL = {
   create: 'ایجاد',
   update: 'ویرایش',
   delete: 'حذف',
+  restore: 'بازیابی',
 }
 
 const ACTION_COLOR = {
@@ -18,41 +19,95 @@ function formatValue(v) {
   return s.length > 60 ? s.slice(0, 60) + '…' : s
 }
 
-export default function DashboardAuditPanel({ onOpenFilm, films = [] }) {
+export default function DashboardAuditPanel({ onOpenFilm, films = [], isAdmin, onFilmsChanged }) {
   const [rows, setRows] = useState(null)
   const [filterAction, setFilterAction] = useState('all')
 
-  useEffect(() => {
-    fetch('/api/audit-log?limit=300')
-      .then((r) => r.json())
-      .then((data) => setRows(Array.isArray(data) ? data : []))
-      .catch(() => setRows([]))
-  }, [])
+  const [filmFilter, setFilmFilter] = useState(null)
+  const [offset, setOffset] = useState(0)
+  const [revision, setRevision] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const trash = filterAction === 'trash'
+  const size = 100
 
-  const filtered = rows ? rows.filter((r) => filterAction === 'all' || r.action === filterAction) : null
+  useEffect(() => {
+    const controller = new AbortController()
+    const params = new URLSearchParams({ limit: size + 1, offset })
+    if (filmFilter) params.set('filmId', filmFilter.id)
+    if (trash) params.set('trash', '1')
+    else if (filterAction !== 'all') params.set('action', filterAction)
+    setRows(null)
+    fetch('/api/audit-log?' + params, { signal: controller.signal })
+      .then(r => r.json())
+      .then(data => {
+        if (!Array.isArray(data)) throw new Error()
+        if (!controller.signal.aborted) setRows(data)
+      }).catch(() => { if (!controller.signal.aborted) setRows(false) })
+    return () => controller.abort()
+  }, [revision, filmFilter, filterAction, offset])
+
+  const restore = async entry => {
+    if (busy || !window.confirm('فقط «' + entry.filmTitle + '» به آرشیو برگردد؟')) return
+    setBusy(true)
+    setMessage('')
+    try {
+      const r = await fetch('/api/films/restore/' + encodeURIComponent(entry.id), { method: 'POST' })
+      if (r.status === 409) {
+        setMessage('این رکورد موجود است یا قبلاً بازیابی شده است.')
+      } else {
+        if (!r.ok || !(await r.json()).restored) throw new Error()
+        setMessage('«' + entry.filmTitle + '» بازیابی شد.')
+        onFilmsChanged?.()
+      }
+      setOffset(0)
+      setRevision(n => n + 1)
+    } catch {
+      setMessage('بازیابی تأیید نشد. وضعیت آرشیو را دوباره بررسی کنید.')
+    } finally { setBusy(false) }
+  }
+
+  const filtered = Array.isArray(rows) ? rows.slice(0, size) : rows
+  const filterFilm = value => {
+    setFilmFilter(value)
+    setFilterAction('all')
+    setOffset(0)
+  }
 
   return (
     <div className="oscars-panel">
       <div className="card oscars-controls">
         <p className="oscars-intro">
-          تاریخچه‌ی تغییرات — کی، کِی، چه رکوردی رو تغییر داد و مقدار قبل/بعدش چی بود. آخرین ۳۰۰ رویداد.
+          تاریخچه‌ی تغییرات — کی، کِی، چه رکوردی رو تغییر داد و مقدار قبل/بعدش چی بود. برای مشاهدهٔ سوابق یک فیلم، «تاریخچهٔ فیلم» را انتخاب کنید.
         </p>
         <div className="row row-wrap oscars-filters">
           <div className="oscars-field">
             <label>نوع رویداد</label>
-            <select className="input" value={filterAction} onChange={(e) => setFilterAction(e.target.value)}>
+            <select className="input" value={filterAction} onChange={(e) => { setFilterAction(e.target.value); setOffset(0); setMessage('') }}>
               <option value="all">همه</option>
               <option value="create">ایجاد</option>
               <option value="update">ویرایش</option>
               <option value="delete">حذف</option>
+              <option value="restore">بازیابی</option>
+              <option value="trash">سطل بازیافت</option>
             </select>
           </div>
         </div>
       </div>
 
       <section>
+        {filmFilter && <button className="btn btn-ghost" onClick={() => filterFilm(null)}>{filmFilter.title} ×</button>}
+        {trash && <p dir="rtl">فقط حذف‌های ثبت‌شده پس از فعال شدن سطل بازیافت قابل بازگشت هستند. بازیابی با مدیر است.</p>}
+        {message && <p role="status" dir="rtl">{message}</p>}
+        {(offset > 0 || rows?.length > size) && <div className="row row-wrap">
+          <button className="btn btn-ghost" disabled={!offset} onClick={() => setOffset(offset - size)}>قبلی</button>
+          <span>{offset / size + 1}</span>
+          <button className="btn btn-ghost" disabled={!(rows?.length > size)} onClick={() => setOffset(offset + size)}>بعدی</button>
+        </div>}
         {filtered === null ? (
           <div className="empty">در حال بارگذاری…</div>
+        ) : filtered === false ? (
+          <div role="alert">دریافت تاریخچه ممکن نشد.</div>
         ) : filtered.length === 0 ? (
           <div className="empty">هنوز رویدادی ثبت نشده.</div>
         ) : (
@@ -80,6 +135,8 @@ export default function DashboardAuditPanel({ onOpenFilm, films = [] }) {
                     >
                       {r.filmTitle || 'بدون عنوان'}
                     </strong>
+                    {r.filmId && !filmFilter && <button type="button" className="btn btn-ghost" onClick={() => filterFilm({ id: r.filmId, title: r.filmTitle })}>تاریخچهٔ فیلم</button>}
+                    {isAdmin && !!r.restorable && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => restore(r)}>بازیابی این فیلم</button>}
                     <span style={{ fontSize: 12, color: 'var(--muted)' }}>توسط {r.changedBy || 'guest'}</span>
                     <span style={{ fontSize: 12, color: 'var(--muted)', marginInlineStart: 'auto' }}>{r.changedAt}</span>
                   </div>

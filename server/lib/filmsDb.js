@@ -72,7 +72,7 @@ export function parseFilmRow(row) {
 // جزئیات کامل یه مجموعه‌ی TMDB (اسم، پوستر، لیست همه‌ی فیلم‌های عضو) —
 // ۳۰ روز کش می‌شه چون به‌ندرت تغییر می‌کنه (فقط وقتی فیلم جدیدی به مجموعه اضافه بشه).
 export async function fetchCollectionDetails(db, env, collectionId) {
-  const cacheKey = `collection:${collectionId}`
+  const cacheKey = `collection:v2:${collectionId}`
   try {
     const cached = await db.prepare('SELECT data, fetchedAt FROM cinema_news_cache WHERE key = ?').bind(cacheKey).first()
     const fresh = isCacheFresh(cached?.fetchedAt, cached?.data, 30 * 24 * 60 * 60 * 1000)
@@ -96,6 +96,8 @@ export async function fetchCollectionDetails(db, env, collectionId) {
         .filter((p) => p.release_date)
         .map((p) => ({
           tmdbId: p.id,
+          originalTitle: p.original_title,
+          releaseDate: p.release_date,
           title: p.title,
           year: p.release_date ? parseInt(p.release_date.slice(0, 4), 10) : null,
           poster: p.poster_path ? `https://image.tmdb.org/t/p/w185${p.poster_path}` : null,

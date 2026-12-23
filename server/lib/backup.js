@@ -1,3 +1,4 @@
+import { protectionStatus } from './protection.js'
 import { parseFilmRow } from './filmsDb.js'
 
 // هشدار خطای سرور از طریق تلگرام — اگه TELEGRAM_BOT_TOKEN و TELEGRAM_CHAT_ID
@@ -9,7 +10,7 @@ export async function notifyServerError(env, message) {
   const token = env.TELEGRAM_BOT_TOKEN
   const chatId = env.TELEGRAM_CHAT_ID
   if (!token || !chatId) return
-  await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+  return fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -17,7 +18,7 @@ export async function notifyServerError(env, message) {
       text: `🎬 Cinefilm Archive — خطای سرور:\n${message}`,
     }),
     signal: AbortSignal.timeout(8000),
-  }).catch(() => {})
+  }).then(response => response.ok).catch(() => false)
 }
 
 
@@ -66,8 +67,11 @@ export async function compressFilms(db, size = 1000) {
 export async function runDailyBackup(env) {
   const db = env.DB
   const { compressed, count, dateKey } = await compressFilms(db)
-  await env.BACKUPS.put(`backup:${dateKey}`, compressed)
-  await env.BACKUPS.put('backup:latest', compressed)
+  const health = await protectionStatus(env, count)
+  if (health.drop) throw new Error(`Backup blocked: ${count} records, reference ${health.reference}. Previous backups preserved.`)
+  const metadata = { savedAt: new Date().toISOString(), count, peak: Math.max(count, health.reference) }
+  await env.BACKUPS.put(`backup:${dateKey}`, compressed, { metadata })
+  await env.BACKUPS.put('backup:latest', compressed, { metadata })
 
   // پاکسازی بکاپ‌های قدیمی‌تر از ۳۰ روز
   const list = await env.BACKUPS.list({ prefix: 'backup:' })

@@ -37,6 +37,7 @@ const DriveBrowserModal = lazy(() => import('./components/DriveBrowserModal.jsx'
 const PhotoScanModal = lazy(() => import('./components/PhotoScanModal.jsx'))
 const TextAddModal = lazy(() => import('./components/TextAddModal.jsx'))
 const CinemaNewsPage = lazy(() => import('./components/CinemaNewsPage.jsx'))
+const SpecialCollections = lazy(() => import('./components/SpecialCollections.jsx'))
 const DiscoverPanel = lazy(() => import('./components/DashboardDiscoverPanel.jsx'))
 
 export default function App() {
@@ -46,6 +47,8 @@ export default function App() {
   // چندتا فیلم داره» توی PersonModal، چون films (بالا) بسته به فیلترهای
   // فعلی کاربر (دهه، حرف الفبا، ژانر و...) محدود می‌شه و فیلموگرافی ناقص
   // نشون می‌ده.
+  const [specialStart,setSpecialStart] = useState(null)
+  const [archivePending,setArchivePending] = useState(true)
   const [allFilmsUnfiltered, setAllFilmsUnfiltered] = useState([])
   // شمارش کارت‌های صفحه‌ی اصلی (Blu-ray Movies, Digital Series, ...) — از
   // یه endpoint سبک (/api/films/counts) میاد، نه از فچ کامل allFilmsUnfiltered
@@ -449,6 +452,7 @@ export default function App() {
   }, [showLocationBrowser])
 
   const loadAllFilmsUnfiltered = async () => {
+    setArchivePending(true)
     searchCache.clear()
     archiveRequest.current?.abort()
     const controller = new AbortController()
@@ -470,6 +474,8 @@ export default function App() {
       } catch (fallbackError) {
         if (!controller.signal.aborted) console.warn(fallbackError)
       }
+    } finally {
+      if (!controller.signal.aborted) setArchivePending(false)
     }
   }
 
@@ -1144,7 +1150,7 @@ export default function App() {
             onSelectPhysical={() => changeSection('physical')}
             onSelectPhysicalSeries={() => changeSection('physical-series')}
             onSelectDigitalType={(type) => changeSection(type === 'series' ? 'digital-series' : 'digital-movie')}
-            onSelectSpecialCollections={() => changeSection('special-collections')}
+            onSelectSpecialCollections={() => {setSpecialStart(null); changeSection('special-collections')}}
             onOpenBookshelf={() => setShowLocationBrowser('wall')}
             onOpenDriveBrowser={() => setShowDriveBrowser(true)}
             onSelectDashboard={() => changeSection('dashboard')}
@@ -1192,25 +1198,16 @@ export default function App() {
             />
           )}
         </>
-      ) : section === 'special-collections' ? (
-        <div className="folder-nav">
-          <PosterCollage posters={homePosters} />
-          <div className="folder-nav-content">
-            <button className="btn btn-ghost folder-back" onClick={() => changeSection(null)}>
-              ← Back
-            </button>
-            <div className="marquee-band">
-              <p className="marquee-eyebrow">Coming soon</p>
-              <h1 className="folder-nav-title">Special Collections</h1>
-              <p style={{ color: 'var(--marquee-muted, #8a8375)', fontSize: 14, maxWidth: 420, margin: '0 auto' }}>
-                This section is set up and ready — just waiting on the collection data.
-              </p>
-            </div>
-          </div>
-        </div>
-      ) : section === 'year-in-film' || section === 'movements' ? (
+      ) : ['special-collections','year-in-film','movements'].includes(section) ? (
         <>
-          {/* دو بخش از Discover به‌صورت صفحه‌ی جدا (مثل Gallery/Dashboard) */}
+          {section === 'special-collections' ? (
+            <Suspense fallback={<div className="status">Loading...</div>}>
+              <SpecialCollections films={allFilmsUnfiltered} initialTab={specialStart}
+                onBack={()=>changeSection(specialStart?'dashboard':null)} onOpenFilm={setSelected}
+                canOrder={!isViewer && !isGuest} pending={archivePending && !allFilmsUnfiltered.length}
+                retry={loadAllFilmsUnfiltered} />
+            </Suspense>
+          ) : (
           <div className="discover-page">
             <button type="button" className="btn discover-page-back" onClick={() => changeSection(null)}>
               ← Back
@@ -1224,6 +1221,7 @@ export default function App() {
               />
             </Suspense>
           </div>
+          )}
           {selected && (
             <FilmModal
               film={selected}
@@ -1323,6 +1321,7 @@ export default function App() {
       ) : section === 'dashboard' ? (
         <>
           <DashboardPanel
+            onSpecial={(tab)=>{setSpecialStart(tab);changeSection('special-collections')}}
             films={allFilmsUnfiltered}
             onBack={() => changeSection(null)}
             onOpenFilm={(film) => setSelected(film)}

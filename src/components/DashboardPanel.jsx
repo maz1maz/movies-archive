@@ -1,3 +1,4 @@
+import ArchiveProtection from './ArchiveProtection.jsx'
 import { lazy, Suspense, useState } from 'react'
 import DashboardOverview from './DashboardOverview.jsx'
 import { IconBarChart, IconTrophy, IconMasks, IconSun, IconMoon, IconSave, IconDice, IconClapper, IconBookshelf, IconLayers, IconHandshake, IconSparkles, IconCheck, IconDocument, IconUser, IconGlobe } from './icons.jsx'
@@ -51,7 +52,7 @@ const TABS = [
 
 const LAST_TAB_KEY = 'cinefilm-dashboard-last-tab'
 
-export default function DashboardPanel({ films, onBack, onOpenFilm, onOpenPerson, theme, setTheme, onFilmsChanged, isAdmin }) {
+export default function DashboardPanel({ onSpecial, films, onBack, onOpenFilm, onOpenPerson, theme, setTheme, onFilmsChanged, isAdmin }) {
   const [tab, setTab] = useState(() => {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem(LAST_TAB_KEY) : null
     return TABS.some((t) => t.key === saved) ? saved : 'overview'
@@ -85,6 +86,7 @@ export default function DashboardPanel({ films, onBack, onOpenFilm, onOpenPerson
         </div>
         <p className="dashboard-eyebrow">Behind the scenes</p>
         <h1 className="dashboard-title">Dashboard</h1>
+        {isAdmin && <ArchiveProtection detailed={['health', 'export'].includes(tab)} />}
         <nav className="dashboard-subnav">
           {TABS.map((t) => {
             const Icon = t.icon
@@ -96,7 +98,8 @@ export default function DashboardPanel({ films, onBack, onOpenFilm, onOpenPerson
             )
           })}
         </nav>
-        {!films?.length ? (
+        <button className="btn btn-ghost" onClick={()=>onSpecial(({collections:'sets',oscars:'lists',genretops:'lists',crafts:'lists',countries:'gaps',followed:'directors'})[tab] || 'missing')}>Special Collections</button>
+        {!films?.length && tab !== 'audit' ? (
           // لیست کل آرشیو هنوز نرسیده (چند ثانیه اول بعد از بازکردن اپ) — به‌جای صفر نشون بده در حال لود
           <p className="dashboard-panel-loading">Loading the archive… (numbers appear in a few seconds)</p>
         ) : (
@@ -113,7 +116,7 @@ export default function DashboardPanel({ films, onBack, onOpenFilm, onOpenPerson
           {tab === 'followed' && <DashboardFollowedPanel onOpenPerson={onOpenPerson} />}
           {tab === 'collections' && <DashboardCollectionsPanel films={films} onOpenFilm={onOpenFilm} />}
           {tab === 'health' && <DashboardHealthPanel films={films} onOpenFilm={onOpenFilm} onFilmsChanged={onFilmsChanged} />}
-          {tab === 'audit' && <DashboardAuditPanel films={films} onOpenFilm={onOpenFilm} />}
+          {tab === 'audit' && <DashboardAuditPanel isAdmin={isAdmin} onFilmsChanged={onFilmsChanged} films={films} onOpenFilm={onOpenFilm} />}
           {tab === 'apiusage' && <DashboardApiUsagePanel />}
           {tab === 'duplicates' && <DashboardDuplicatesPanel films={films} onOpenFilm={onOpenFilm} onFilmsChanged={onFilmsChanged} />}
           {tab === 'loaned' && <DashboardLoanedPanel films={films} onOpenFilm={onOpenFilm} />}

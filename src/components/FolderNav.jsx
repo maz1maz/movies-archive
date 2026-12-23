@@ -233,7 +233,7 @@ export default function FolderNav({
                 </span>
                 <span className="folder-card-text">
                   <h2>Special Collections</h2>
-                  <p>Coming soon</p>
+                  <p>Lists / Directors / Missing films</p>
                 </span>
                 <IconChevronRight width={18} height={18} className="folder-card-chevron" />
               </button>

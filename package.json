@@ -7,6 +7,7 @@
     "test": "node --test tests/*.test.js",
     "prebuild": "npm test",
     "postbuild": "node scripts/check-layout.mjs",
+    "test:shelf": "node scripts/check-mobile-shelf.mjs",
     "test:layout": "node scripts/check-layout.mjs --required",
     "dev": "concurrently -n server,client -c blue,green \"npm:dev:server\" \"npm:dev:client\"",
     "dev:server": "node --watch server/index.js",

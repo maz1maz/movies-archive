@@ -1,3 +1,6 @@
+import { directorReference } from './lib/directorReference.js'
+import { trashFilm, restoreTrashedFilm, readAudit } from './lib/filmTrash.js'
+import { checkProtection, protectionStatus } from './lib/protection.js'
 import { filmDelta } from './lib/filmDelta.js'
 import { withMetadataCache } from './lib/metadataFetch.js'
 // Cloudflare Workers API — replaces the old Express/Netlify server.
@@ -131,7 +134,7 @@ export default {
         !pathname.endsWith('/poster-broken')
       ) {
         // افزودن فیلم: ژانر/دهه‌ی فیلم تازه تو کش ادغام می‌شه (بدون اسکن)؛ فقط ایمپورت کامل پاکشون می‌کنه
-        ctx.waitUntil(invalidateFilmsCache(env, pathname === '/api/import', request.method !== 'PATCH'))
+        ctx.waitUntil(invalidateFilmsCache(env, pathname === '/api/import' || pathname.startsWith('/api/films/restore/'), request.method !== 'PATCH'))
         // افزودن یا ویرایش فیلم: ژانر/دهه‌ی تازه‌اش همون لحظه تو فهرست فیلترها بیاد
         // (کش این فهرست‌ها حالا یه روزه‌ست)
         if ((request.method === 'POST' && pathname === '/api/films') || (request.method === 'PATCH' && /^\/api\/films\/[^/]+$/.test(pathname))) {
@@ -191,6 +194,10 @@ async function runScheduled(event, env, ctx) {
     }
 
     if (event.cron === '*/10 * * * *') {
+      // یک بار در ساعت؛ خرابی سرویس هشدار روی کارهای دیگر اثر نمی‌گذارد.
+      if (new Date(event.scheduledTime).getUTCMinutes() === 10) {
+        ctx.waitUntil(checkProtection(env, notifyServerError).catch(() => console.error('archive_health_check_failed')))
+      }
       // ۲۰ فیلم × حداکثر ۲ درخواست TMDB — زیر سقف subrequest هر invocation
       // نوبتی: IMDb id / بازیگر کامل / برچسب‌ها (با هم از سقف ۵۰ subrequest رد می‌شن)
       const slot = Math.floor((Date.now() / 600000)) % 6
@@ -1528,15 +1535,22 @@ async function handleFetch(request, env, ctx) {
         return json({ moved: ids.length }, 200, corsHeaders)
       }
 
-      // ---- DELETE /api/films/:id (permanently remove a film) ----
+      const restoreMatch = pathname.match(/^\/api\/films\/restore\/([a-f0-9-]{36})$/i)
+      if (method === 'POST' && restoreMatch) {
+        const denied = requireAdmin()
+        if (denied) return denied
+        const id = await restoreTrashedFilm(db, restoreMatch[1], currentUser.username)
+        if (!id) return json({ error: 'Film already exists or recovery is unavailable' }, 409, corsHeaders)
+        return json({ restored: true, id }, 200, corsHeaders)
+      }
+
+      // حذف بدون ثبت نسخه‌ی قابل بازیابی مجاز نیست.
       const deleteMatch = pathname.match(/^\/api\/films\/([^/]+)$/)
       if (method === 'DELETE' && deleteMatch) {
         const denied = requireEditAccess()
         if (denied) return denied
-        const existing = await db.prepare('SELECT id, title FROM films WHERE id = ?').bind(deleteMatch[1]).first()
-        if (!existing) return json({ error: 'not found' }, 404, corsHeaders)
-        await db.prepare('DELETE FROM films WHERE id = ?').bind(deleteMatch[1]).run()
-        await logAudit({ filmId: existing.id, filmTitle: existing.title, action: 'delete' })
+        const deleted = await trashFilm(db, deleteMatch[1], currentUser.username)
+        if (!deleted) return json({ error: 'not found' }, 404, corsHeaders)
         return json({ deleted: true, id: deleteMatch[1] }, 200, corsHeaders)
       }
 
@@ -2551,6 +2565,27 @@ async function handleFetch(request, env, ctx) {
         }
       }
 
+      // فهرست مرجع مستقل از مالکیت است؛ تطبیق با آرشیو در مرورگر انجام می‌شود.
+      if (method === 'GET' && pathname === '/api/special/director') {
+        const name = (url.searchParams.get('name') || '').trim()
+        const id = url.searchParams.get('id')
+        if (!name || name.length > 150 || (id && !/^\d+$/.test(id))) return json({ error: 'Invalid director' }, 400, corsHeaders)
+        try {
+          return json(await directorReference(db, env, name, id), 200, corsHeaders)
+        } catch {
+          return json({ error: 'Director credits are unavailable.' }, 502, corsHeaders)
+        }
+      }
+      if (method === 'GET' && pathname === '/api/special/collection') {
+        const id = url.searchParams.get('id') || ''
+        if (!/^\d+$/.test(id)) return json({ error: 'Invalid collection' }, 400, corsHeaders)
+        const details = await fetchCollectionDetails(db, env, id)
+        if (!details?.parts) return json({ error: 'Collection data is unavailable.' }, 502, corsHeaders)
+        const today = new Date().toISOString().slice(0, 10)
+        const movies = details.parts.filter(f => f.releaseDate ? f.releaseDate <= today : f.year < Number(today.slice(0, 4)))
+        return json({ name: details.name, movies }, 200, corsHeaders)
+      }
+
       // ---- GET /api/films/:id/collection — مجموعه‌ی TMDB این فیلم (اگه عضو یکی باشه) + کدوماشون تو آرشیو هست ----
       const collectionMatch = pathname.match(/^\/api\/films\/([^/]+)\/collection$/)
       if (method === 'GET' && collectionMatch) {
@@ -3076,19 +3111,8 @@ async function handleFetch(request, env, ctx) {
       if (method === 'GET' && pathname === '/api/audit-log') {
         const denied = requireEditAccess()
         if (denied) return denied
-        const limit = Math.min(parseInt(url.searchParams.get('limit') || '100', 10) || 100, 500)
-        const filmId = url.searchParams.get('filmId')
-        let result
-        if (filmId) {
-          result = await db
-            .prepare('SELECT * FROM audit_log WHERE filmId = ? ORDER BY changedAt DESC LIMIT ?')
-            .bind(filmId, limit)
-            .all()
-        } else {
-          result = await db.prepare('SELECT * FROM audit_log ORDER BY changedAt DESC LIMIT ?').bind(limit).all()
-        }
-        const rows = (result.results || []).map((r) => ({ ...r, changes: r.changes ? JSON.parse(r.changes) : null }))
-        return json(rows, 200, corsHeaders)
+        const rows = await readAudit(db, url.searchParams)
+        return json(rows, 200, { ...corsHeaders, 'Cache-Control': 'private, no-store' })
       }
 
       if (method === 'GET' && pathname === '/api/order-list') {        try {
@@ -4170,6 +4194,13 @@ async function handleFetch(request, env, ctx) {
         })
       }
 
+      if (method === 'GET' && pathname === '/api/backups/health') {
+        const denied = requireAdmin()
+        if (denied) return denied
+        const status = await protectionStatus(env)
+        return json(status, 200, { ...corsHeaders, 'Cache-Control': 'private, no-store' })
+      }
+
       // ---- GET /api/backups (list automatic daily backups stored in KV) ----
       if (method === 'GET' && pathname === '/api/backups') {
         const denied = requireAdmin()
@@ -4196,6 +4227,10 @@ async function handleFetch(request, env, ctx) {
         // این تغییر ذخیره شدن، متن خام JSON بودن — هر دو رو پشتیبانی می‌کنیم.
         const bytes = new Uint8Array(raw)
         const isGzip = bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b
+        if (isGzip && url.searchParams.get('compressed') === '1') {
+          return new Response(bytes, { headers: { ...corsHeaders, 'Content-Type': 'application/gzip',
+            'Cache-Control': 'private, no-store', 'Content-Disposition': 'attachment; filename="cinefilm-backup.json.gz"' } })
+        }
         const value = isGzip ? await gunzipToText(bytes) : new TextDecoder().decode(bytes)
         return new Response(value, {
           status: 200,

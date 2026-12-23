@@ -1,3 +1,4 @@
+import MobileShelf from './MobileShelf.jsx'
 import { shelfWindow } from '../utils/shelfWindow.js'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { sortKey, compareTitles } from '../utils/shelfOrder.js'
@@ -84,6 +85,25 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
   const [hideShelved, setHideShelved] = useState(true)
   const [azLetter, setAzLetter] = useState(null)
   const [shelfViewMode, setShelfViewMode] = useState('spine')
+  const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 640px)').matches)
+  const [tools, setTools] = useState(false)
+  const [covers, setCovers] = useState(true)
+  const bodyRef = useRef(null)
+  const jumpToInventory = useRef(false)
+  const showCovers = mobile && covers && shelfViewMode === 'spine'
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 640px)')
+    const resize = () => setMobile(mq.matches)
+    mq.addListener(resize)
+    return () => mq.removeListener(resize)
+  }, [])
+  useLayoutEffect(() => {
+    if (!mobile || !bodyRef.current) return
+    if (tools && jumpToInventory.current) {
+      bodyRef.current.querySelector('.film-selector')?.scrollIntoView({ block: 'start' })
+      jumpToInventory.current = false
+    } else bodyRef.current.scrollTop = 0
+  }, [closet, row, shelf, shelvesView, mobile, tools])
   const [shelfScale, setShelfScale] = useShelfZoom(BASE_ZOOM)
   const [spineWidth, setSpineWidth] = useState(null) // همون اندازه‌ی پیش‌فرض BookshelfView
   // قبل از اولین نقاشی اندازه می‌گیریم تا جلدها اول پهن و چندردیفه دیده نشن
@@ -955,7 +975,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
 
   return (
     <div className="modal-overlay shelves-overlay" {...overlayHandlers}>
-      <div className="location-browser" onClick={(e) => e.stopPropagation()}>
+      <div className={`location-browser shelf-browser${tools ? ' tools-open' : ''}`} onClick={(e) => e.stopPropagation()}>
         <header className="location-browser-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
             <button
@@ -965,7 +985,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
               title="Back to Posters / Library"
               style={{ fontSize: '13px', padding: '6px 12px' }}
             >
-              ← Back to Posters
+              {mobile ? '← Back' : '← Back to Posters'}
             </button>
             <div className="location-browser-title">
               <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -974,7 +994,9 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
               <p className="export-sub" style={{ margin: '4px 0 0' }}>Section: pick a closet, row and section to fill, empty or move it · Wall: every filled section, one after another</p>
             </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          {mobile && <button type="button" className="shelf-back-btn shelf-mobile-tools" aria-expanded={tools}
+            onClick={() => setTools(value => !value)}>{tools ? 'Done' : 'Tools'}</button>}
+          <div className="shelf-print-tools" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             {physical.length > 0 && (
               <button
                 type="button"
@@ -1120,10 +1142,11 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
             />
           </div>
         ) : (
-        <div className="location-browser-body">
+        <div className="location-browser-body" ref={bodyRef}>
           <div className="location-browser-top">
           {!closet && (
             <div className="closet-grid-wrap">
+              {mobile && <h3 className="shelf-mobile-label">Choose a closet</h3>}
               <div className="closet-grid">
                 {closets.map((c) => {
                   const n = countFor(c, null, null)
@@ -1164,10 +1187,13 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
               <div className="cabinet-map-body">
                 {cabinetRows.map((r) => (
                   <div className="cabinet-row" key={r.row}>
-                    <div className="cabinet-row-label">
+                    {mobile ? <button type="button" className="cabinet-row-label" onClick={() => selectRow(r.row)}>
                       <span className="cabinet-row-num">R{r.row}</span>
                       <span className="cabinet-row-total">{r.total}</span>
-                    </div>
+                    </button> : <div className="cabinet-row-label">
+                      <span className="cabinet-row-num">R{r.row}</span>
+                      <span className="cabinet-row-total">{r.total}</span>
+                    </div>}
                     <div className="cabinet-row-shelves">
                       {r.sections.map((sec) => {
                         const pct = Math.min(100, Math.round((sec.count / sec.capacity) * 100))
@@ -1281,7 +1307,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                       className="shelf-back-btn"
                       onClick={() => setShelf('')}
                     >
-                      ← Back to C{closet} · R{row}
+                      {mobile ? '← Sections' : `← Back to C${closet} · R${row}`}
                     </button>
                     <div className="shelf-view-loc" style={{ margin: 0 }}>
                       C{closet} <span className="shelf-view-sep">·</span> R{row} <span className="shelf-view-sep">·</span> S{shelf}
@@ -1323,7 +1349,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                   )}
                 </div>
                 <div className="shelf-view-actions">
-                  {shelfViewMode === 'spine' && (
+                  {shelfViewMode === 'spine' && !showCovers && (
                     <>
                       <div className="shelf-zoom-control">
                         <button
@@ -1373,13 +1399,15 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                     </>
                   )}
                   <div className="view-toggle" style={{ marginInlineEnd: '6px' }}>
+                    {mobile && <button type="button" className={showCovers ? 'active' : ''}
+                      onClick={() => { setCovers(true); setShelfViewMode('spine') }}>Covers</button>}
                     <button
                       type="button"
-                      className={shelfViewMode === 'spine' ? 'active' : ''}
-                      onClick={() => setShelfViewMode('spine')}
+                      className={shelfViewMode === 'spine' && !showCovers ? 'active' : ''}
+                      onClick={() => { setCovers(false); setShelfViewMode('spine') }}
                       title="Physical Spine Shelf View"
                     >
-                      📚 Spine View
+                      {mobile ? 'Spines' : '📚 Spine View'}
                     </button>
                     <button
                       type="button"
@@ -1387,7 +1415,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                       onClick={() => setShelfViewMode('list')}
                       title="Table / List View"
                     >
-                      ☰ List View
+                      {mobile ? 'List' : '☰ List View'}
                     </button>
                   </div>
                   <button type="button" className="btn btn-ghost btn-sm" onClick={handlePrintPDF} title="Print / Save as PDF">
@@ -1515,10 +1543,12 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                   <span className="empty-icon"><IconArchive width={22} height={22} /></span>
                   <p>Nothing shelved here yet. Move available films from inventory below.</p>
                 </div>
+              ) : showCovers ? (
+                <MobileShelf key={`${closet}-${row}-${shelf}`} cases={shelfCases} start={windowOnShelf?.center ?? 0} onOpen={onSelectFilm} />
               ) : shelfViewMode === 'spine' ? (
                 <>
                   {/* عنوان بالای قفسه، مثل نمای Wall */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                  <div className="shelf-spine-caption" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                     <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: 'var(--text)' }}>
                       Closet {closet} · Row {row} · Section {shelf}
                     </h3>
@@ -1664,6 +1694,8 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
           )}
           </div>
 
+          {mobile && !tools && <button type="button" className="shelf-back-btn shelf-inventory-link"
+            onClick={() => { jumpToInventory.current = true; setTools(true) }}>Available inventory</button>}
           <div className="film-selector">
             <div className="film-selector-head">
               <div className="film-selector-title">
