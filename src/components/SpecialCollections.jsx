@@ -9,6 +9,13 @@ const builtIns = referenceLists()
 const tabs = { missing: 'Missing Blu-ray', lists: 'List Coverage', directors: 'Director Completion', sets: 'Collection Completion', gaps: 'Collection Gaps' }
 const filters = { missing:'Missing', physical:'Owned', all:'All', review:'Check Match', watched:'Watched' }
 // نام مجموعه بدون «Collection» آخرش (فقط نمایش؛ داده دست‌نخورده)
+const sorts = { list:'Default order', newest:'Year · newest', oldest:'Year · oldest', title:'Title A–Z', missing:'Missing first' }
+const sorters = {
+  newest:(a,b)=>(Number(b.year)||0)-(Number(a.year)||0),
+  oldest:(a,b)=>(Number(a.year)||9999)-(Number(b.year)||9999),
+  title:(a,b)=>normalize(a.title).localeCompare(normalize(b.title)),
+  missing:(a,b)=>(isMissing(b)-isMissing(a)),
+}
 const shortName = n => String(n||'').replace(/\s+Collection$/i,'')
 const isMissing = r => !r.film && !r.possible
 const matches = (r, filter) => {
@@ -84,8 +91,11 @@ function Results({ rows, initial = 'missing', onOpenFilm, canOrder, orders, onAd
   const setFilter = onFilter || setOwn
   const [query,setQuery] = useState('')
   const [limit,setLimit] = useState(30)
+  const [sort,setSort] = useState('list')
   const q = normalize(query)
-  const visible = rows.filter(r => matches(r,filter) && (!q || normalize([r.title,r.originalTitle,r.director,r.year].join(' ')).includes(q)))
+  const filtered = rows.filter(r => matches(r,filter) && (!q || normalize([r.title,r.originalTitle,r.director,r.year].join(' ')).includes(q)))
+  // مرتب‌سازی پایدار؛ «Default order» ترتیب فهرست مرجع (یا تعداد فهرست‌ها در All Lists) را نگه می‌دارد
+  const visible = sort === 'list' ? filtered : [...filtered].sort(sorters[sort])
   const ordered = m => orders?.has(orderKey(m)) || orders?.has(normalize(m.title)+':')
   const shopping = visible.filter(m=>isMissing(m) && !ordered(m))
   return <>
@@ -95,6 +105,8 @@ function Results({ rows, initial = 'missing', onOpenFilm, canOrder, orders, onAd
       <FilterMenu className="sc-menu" label="Status" ariaLabel="Status" value={filter} searchable={false}
         options={Object.entries(filters).map(([id,text])=>({value:id,label:text,count:rows.filter(r=>matches(r,id)).length}))}
         onChange={v=>{setFilter(v);setLimit(30)}} />
+      <FilterMenu className="sc-menu" label="Sort" ariaLabel="Sort" value={sort} searchable={false}
+        options={Object.entries(sorts).map(([id,text])=>({value:id,label:text}))} onChange={v=>{setSort(v);setLimit(30)}} />
       <input className="input sc-search" type="search" placeholder="Find a film or director" aria-label="Search results" value={query} onChange={e=>{setQuery(e.target.value);setLimit(30)}} />
       {canOrder && shopping.length>0 && <button className="btn btn-ghost" disabled={!orders} onClick={()=>exportOrders(shopping)}>Excel ({shopping.length})</button>}
       {canOrder && !orders && <small>Order list unavailable or loading</small>}

@@ -144,6 +144,7 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
   const [lookupError, setLookupError] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
   const [linkLoading, setLinkLoading] = useState(false)
+  const [linkNote, setLinkNote] = useState('') // خلاصه‌ی نتیجه‌ی Fetch تا معلوم باشه لینک چه سالی/عنوانی برگردونده
   const [linkConflicts, setLinkConflicts] = useState(null) // [{key, label, oldVal, newVal, checked}] | null
   const [duplicateWarning, setDuplicateWarning] = useState(null) // [archive film] | null
   const [confirmingDuplicate, setConfirmingDuplicate] = useState(false)
@@ -186,6 +187,7 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
       return
     }
     setLookupError('')
+    setLinkNote('')
     setLinkLoading(true)
     try {
       const qs = new URLSearchParams({ url: link })
@@ -242,6 +244,9 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
           conflicts.push({ key, label: FIELD_LABELS[key] || key, oldVal: current, newVal: incoming, checked: true })
         }
       }
+      setLinkNote(`Link data: ${fetched.title || '—'} · year ${fetched.year || 'not provided'}${
+        conflicts.length ? ' — review the differences below' : Object.keys(autoFillOnly).length ? ' — empty fields filled' : ' — nothing differs from this film'
+      }`)
       if (Object.keys(autoFillOnly).length) {
         setForm((prev) => ({ ...prev, ...autoFillOnly }))
       }
@@ -735,6 +740,7 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
                 {linkLoading ? '...' : 'Fetch'}
               </button>
             </div>
+            {linkNote && !lookupError && <span className="edit-lookup-note">{linkNote}</span>}
             {lookupError && <span className="edit-lookup-error">{lookupError}</span>}
           </label>
 
