@@ -13,14 +13,14 @@ import { addToOrderList, lookupDirectorFromTmdbUrl } from '../utils/orderList.js
 import { proxyImg } from '../utils/proxyImg.js'
 import { imdbUrl } from '../utils/imdbLink.js'
 
+// منوی مرتب: Box Office داخل Trending، Trailers داخل Coming Soon؛ People به دو آیتم جدا (چهره‌ها / تولدها) تقسیم شد
 const TABS = [
   { key: 'news', label: 'News', icon: IconNewspaper },
-  { key: 'people', label: 'People', icon: IconUser },
   { key: 'comingsoon', label: 'Coming Soon', icon: IconClapperPlay },
+  { key: 'trending', label: 'Trending & Box Office', icon: IconBarChart },
+  { key: 'people', label: 'People', icon: IconUser },
+  { key: 'birthdays', label: 'Birthdays', icon: IconCake },
   { key: 'festivals', label: 'Festivals', icon: IconCake },
-  { key: 'trending', label: 'Trending', icon: IconBarChart },
-  { key: 'boxoffice', label: 'Box Office', icon: IconBarChart },
-  { key: 'trailers', label: 'New Trailers', icon: IconClapper },
 ]
 
 function formatUpdatedAt(sqliteDatetime) {
@@ -507,7 +507,7 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
             </div>
           )}
 
-          {tab === 'people' && birthdays.length > 0 && (
+          {tab === 'birthdays' && birthdays.length > 0 && (
             <div className="stats-box">
               <h3>
                 <IconCake width={15} height={15} /> Birthdays today (your collection)
@@ -530,7 +530,7 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
             </div>
           )}
 
-          {tab === 'people' && bornTodayGeneral.length > 0 && (
+          {tab === 'birthdays' && bornTodayGeneral.length > 0 && (
             <div className="stats-box">
               <h3>
                 <IconCake width={15} height={15} /> Born today (everywhere)
@@ -602,7 +602,7 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
             </div>
           )}
 
-          {tab === 'boxoffice' && boxOffice.length > 0 && (
+          {tab === 'trending' && boxOffice.length > 0 && (
             <div className="stats-section-row">
               <div className="stats-box">
                 <h3>Top box office — chart</h3>
@@ -615,7 +615,7 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
             </div>
           )}
 
-          {tab === 'trailers' && trailers.length > 0 && (
+          {tab === 'comingsoon' && trailers.length > 0 && (
             <div className="stats-box">
               <h3>New trailers</h3>
               <div className="cinema-news-trailer-grid">
