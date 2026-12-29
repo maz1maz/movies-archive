@@ -66,7 +66,16 @@ const SC_TAB = { 'sc-missing': 'missing', 'sc-directors': 'directors', 'sc-sets'
 
 const MODES = {
   // آمار و نمودار آرشیو (برای همه‌ی کاربرها)
-  insights: { eyebrow: 'Archive', title: 'Archive Insights', tabs: ['overview', 'countries', 'locations', 'setin'], labels: { countries: 'Countries' } },
+  insights: {
+    eyebrow: 'Archive',
+    title: 'Archive Insights',
+    labels: { countries: 'Countries' },
+    // Shopping دیگر کارت جدا در صفحه‌ی اصلی نیست؛ یک گروه داخل Insights است (فقط برای کاربرهای واردشده)
+    groups: [
+      { key: 'archive', label: 'Archive', tabs: ['overview', 'countries', 'locations', 'setin'] },
+      { key: 'shopping', label: 'Shopping', needsOrder: true, tabs: ['sc-missing', 'sc-directors', 'sc-sets', 'sc-gaps', 'orderlist'] },
+    ],
+  },
   // دنیای سینما (کارت‌های Discover Cinema به یکی از این تب‌ها می‌رن)
   discover: { eyebrow: 'Explore', title: 'Discover Cinema', tabs: ['oscars', 'genretops', 'crafts', 'countries', 'directors', 'recommend', 'watchlists', 'followed', 'collections', 'themes'], labels: { countries: 'World Cinema' } },
   // خرید و تکمیل بلوری — برای همه‌ی کاربرهای واردشده؛ هر کاربر فهرست سفارش شخصی خودش رو داره
@@ -117,7 +126,8 @@ export default function DashboardPanel({ mode = 'insights', initialTab, films, o
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem(LAST_TAB_PREFIX + mode) : null
     return realTabs.includes(saved) ? saved : realTabs[0]
   })
-  const group = cfg.groups ? cfg.groups.find((g) => g.tabs.includes(tab)) || cfg.groups[0] : null
+  const groups = cfg.groups ? cfg.groups.filter((g) => !g.needsOrder || canOrder) : null
+  const group = groups ? groups.find((g) => g.tabs.includes(tab)) || groups[0] : null
   const visibleTabs = group ? group.tabs : cfg.tabs
   const tabInfo = (k) => (ACTION_TABS[k] ? ACTION_TABS[k] : { label: cfg.labels?.[k] || TAB_DEFS[k].label, icon: TAB_DEFS[k].icon })
 
@@ -166,9 +176,9 @@ export default function DashboardPanel({ mode = 'insights', initialTab, films, o
         <p className="dashboard-eyebrow">{cfg.eyebrow}</p>
         <h1 className="dashboard-title">{cfg.title}</h1>
         {isAdmin && mode === 'management' && <ArchiveProtection detailed={['health', 'export'].includes(tab)} />}
-        {group && (
-          <nav className="dashboard-groups" aria-label="Management groups">
-            {cfg.groups.map((g) => (
+        {group && groups.length > 1 && (
+          <nav className="dashboard-groups" aria-label={`${cfg.title} groups`}>
+            {groups.map((g) => (
               <button key={g.key} className={g.key === group.key ? 'active' : ''} onClick={() => changeGroup(g)}>
                 {g.label}
               </button>
