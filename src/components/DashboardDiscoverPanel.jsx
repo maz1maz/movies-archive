@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { guessMovements, TAG_LABELS } from '../utils/movements.js'
 import DashboardPosterCard from './DashboardPosterCard.jsx'
 import { imdbUrl } from '../utils/imdbLink.js'
+import FilterMenu from './FilterMenu.jsx'
 
 // تب «Discover» — همه‌چیز خودکار از دیتای موجود، بدون ورود دستی:
 // Top 10 هر سال، تحسین‌شده‌های ندیده، ژانر غالب هر دهه، و اسکن سال‌های مشکوک.
@@ -322,12 +323,15 @@ export default function DashboardDiscoverPanel({ films = [], onOpenFilm, onFilms
       <section style={{ marginTop: 28 }}>
         <h2>Cult, experimental &amp; movements</h2>
         <p className="oscars-intro">Tagged automatically from TMDB keywords, plus movement guesses from director, country and year. Fills in over the next few weeks.</p>
-        <div className="row row-wrap" style={{ gap: 6, margin: '8px 0 14px' }}>
-          {byTag.map(([tag, list]) => (
-            <button key={tag} className={`btn ${tag === shownTag ? 'btn-primary' : ''}`} onClick={() => { setActiveTag(tag); setTagPage(1) }}>
-              {TAG_LABELS[tag] || tag} ({list.length})
-            </button>
-          ))}
+        <div className="discover-filter-row">
+          <FilterMenu
+            className="discover-tag-menu"
+            ariaLabel="Movement"
+            value={shownTag}
+            searchable
+            options={byTag.map(([tag, list]) => ({ value: tag, label: TAG_LABELS[tag] || tag, count: list.length }))}
+            onChange={(tag) => { setActiveTag(tag); setTagPage(1) }}
+          />
         </div>
         <input
           className="input discover-search"

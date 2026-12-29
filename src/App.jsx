@@ -10,7 +10,7 @@ import FilmModal from './components/FilmModal.jsx'
 import EditModal from './components/EditModal.jsx'
 import PersonModal from './components/PersonModal.jsx'
 import FolderNav from './components/FolderNav.jsx'
-import DashboardPanel from './components/DashboardPanel.jsx'
+import DashboardPanel, { DiscoverMenu } from './components/DashboardPanel.jsx'
 import PosterCollage from './components/PosterCollage.jsx'
 import { parseImportCsv, matchEntriesToFilms } from './utils/csvImport.js'
 import LoanModal from './components/LoanModal.jsx'
@@ -48,6 +48,13 @@ export default function App() {
   // چندتا فیلم داره» توی PersonModal، چون films (بالا) بسته به فیلترهای
   // فعلی کاربر (دهه، حرف الفبا، ژانر و...) محدود می‌شه و فیلموگرافی ناقص
   // نشون می‌ده.
+  const discoverNav = (key) => {
+    if (key === 'hub') return changeSection('discover')
+    if (key === 'year') return changeSection('year-in-film')
+    if (key === 'movements') return changeSection('movements')
+    setDiscoverTab(key)
+    changeSection('discover-view')
+  }
   const [discoverTab, setDiscoverTab] = useState(null) // تب انتخاب‌شده از Discover Cinema
   const [managementTab, setManagementTab] = useState(null) // تب شروع Management (مثلاً export)
   const [archivePending,setArchivePending] = useState(true)
@@ -1211,12 +1218,7 @@ export default function App() {
           <DiscoverHub
             films={allFilmsUnfiltered}
             onBack={() => changeSection(null)}
-            onOpen={(key) => {
-              if (key === 'year') return changeSection('year-in-film')
-              if (key === 'movements') return changeSection('movements')
-              setDiscoverTab(key)
-              changeSection('discover-view')
-            }}
+            onOpen={discoverNav}
           />
         </Suspense>
       ) : ['year-in-film','movements'].includes(section) ? (
@@ -1225,6 +1227,9 @@ export default function App() {
             <button type="button" className="btn discover-page-back" onClick={() => changeSection('discover')}>
               ← Back
             </button>
+            <div className="discover-menu-bar">
+              <DiscoverMenu current={section === 'year-in-film' ? 'year' : 'movements'} onSelect={discoverNav} />
+            </div>
             <Suspense fallback={<div className="status">Loading…</div>}>
               <DiscoverPanel
                 films={allFilmsUnfiltered}
@@ -1339,6 +1344,7 @@ export default function App() {
             canOrder={!isGuest}
             archivePending={archivePending}
             retryArchive={loadAllFilmsUnfiltered}
+            onDiscoverNav={discoverNav}
             onOpenShelves={() => setShowLocationBrowser('section')}
             onOpenDrives={() => setShowDriveBrowser(true)}
             films={allFilmsUnfiltered}

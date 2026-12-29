@@ -1,7 +1,8 @@
 import ArchiveProtection from './ArchiveProtection.jsx'
 import { lazy, Suspense, useState } from 'react'
 import DashboardOverview from './DashboardOverview.jsx'
-import { IconBarChart, IconTrophy, IconMasks, IconSun, IconMoon, IconSave, IconDice, IconClapper, IconBookshelf, IconLayers, IconHandshake, IconSparkles, IconCheck, IconDocument, IconUser, IconGlobe, IconStar, IconGear } from './icons.jsx'
+import FilterMenu from './FilterMenu.jsx'
+import { IconBarChart, IconTrophy, IconMasks, IconSun, IconMoon, IconSave, IconDice, IconClapper, IconBookshelf, IconLayers, IconHandshake, IconSparkles, IconCheck, IconDocument, IconUser, IconGlobe, IconStar, IconGear, IconDisc, IconSearch, IconCart } from './icons.jsx'
 
 // Lazy: می‌کشه d3-geo/topojson-client/world-atlas/i18n-iso-countries رو تو
 // باندل که فقط برای رسم نقشه‌ی کشورها لازمن — کدسپلیت می‌کنیم تا این حجم
@@ -52,23 +53,22 @@ const TAB_DEFS = {
   roadmap: { label: 'Roadmap', icon: IconSparkles },
   duplicates: { label: 'Duplicates', icon: IconLayers },
   loaned: { label: 'Loaned Out', icon: IconHandshake },
-  orderlist: { label: 'My Order List', icon: IconSave },
+  orderlist: { label: 'My Order List', icon: IconCart },
   legacyorders: { label: 'Legacy Order List', icon: IconSave },
-  'sc-missing': { label: 'Missing Blu-ray', icon: IconStar },
-  'sc-lists': { label: 'List Coverage', icon: IconStar },
-  'sc-directors': { label: 'Director Completion', icon: IconStar },
-  'sc-sets': { label: 'Collection Completion', icon: IconStar },
-  'sc-gaps': { label: 'Collection Gaps', icon: IconStar },
+  'sc-missing': { label: 'Missing Blu-ray', icon: IconDisc },
+  'sc-directors': { label: 'Director Completion', icon: IconClapper },
+  'sc-sets': { label: 'Collection Completion', icon: IconLayers },
+  'sc-gaps': { label: 'Collection Gaps', icon: IconSearch },
 }
-const SC_TAB = { 'sc-missing': 'missing', 'sc-lists': 'lists', 'sc-directors': 'directors', 'sc-sets': 'sets', 'sc-gaps': 'gaps' }
+const SC_TAB = { 'sc-missing': 'missing', 'sc-directors': 'directors', 'sc-sets': 'sets', 'sc-gaps': 'gaps' }
 
 const MODES = {
   // آمار و نمودار آرشیو (برای همه‌ی کاربرها)
   insights: { eyebrow: 'Archive', title: 'Archive Insights', tabs: ['overview', 'wrapped', 'countries'], labels: { countries: 'Countries Map' } },
   // دنیای سینما (کارت‌های Discover Cinema به یکی از این تب‌ها می‌رن)
-  discover: { eyebrow: 'Explore', title: 'Discover Cinema', tabs: ['oscars', 'genretops', 'crafts', 'countries', 'directors', 'recommend', 'watchlists', 'followed', 'collections', 'themes'] },
+  discover: { eyebrow: 'Explore', title: 'Discover Cinema', tabs: ['oscars', 'genretops', 'crafts', 'countries', 'directors', 'recommend', 'watchlists', 'followed', 'collections', 'themes'], labels: { countries: 'World Cinema' } },
   // خرید و تکمیل بلوری — برای همه‌ی کاربرهای واردشده؛ هر کاربر فهرست سفارش شخصی خودش رو داره
-  shopping: { eyebrow: 'Blu-ray only', title: 'Shopping', tabs: ['sc-missing', 'orderlist', 'sc-lists', 'sc-directors', 'sc-sets', 'sc-gaps'] },
+  shopping: { eyebrow: 'Blu-ray only', title: 'Shopping', tabs: ['sc-missing', 'sc-directors', 'sc-sets', 'sc-gaps', 'orderlist'] },
   // مدیریت آرشیو — فقط مدیر
   management: {
     eyebrow: 'Admin only',
@@ -80,11 +80,32 @@ const MODES = {
     ],
   },
 }
+// منوی یکپارچه‌ی Discover Cinema — همه‌ی ۱۲ بخش از هر صفحه‌ی Discover در دسترسه
+export const DISCOVER_ITEMS = [
+  ['year', 'The Year in Film'], ['movements', 'Movements & Cult'], ['oscars', 'Awards & Oscars'],
+  ['genretops', 'Best by Genre'], ['crafts', 'Best by Craft'], ['countries', 'World Cinema'],
+  ['directors', 'Directors'], ['recommend', 'What to Watch'], ['watchlists', 'Watchlists'],
+  ['followed', 'People I Follow'], ['collections', 'Collections'], ['themes', 'Themes & Eras'],
+]
+export function DiscoverMenu({ current, onSelect }) {
+  return (
+    <FilterMenu
+      className="discover-menu"
+      label="Section"
+      ariaLabel="Discover Cinema section"
+      value={current}
+      searchable={false}
+      options={[{ value: 'hub', label: 'Discover Cinema · Overview' }, ...DISCOVER_ITEMS.map(([value, label]) => ({ value, label }))]}
+      onChange={onSelect}
+    />
+  )
+}
+
 const ACTION_TABS = { '@shelves': { label: 'Shelves', icon: IconBookshelf }, '@drives': { label: 'Drives', icon: IconSave } }
 
 const LAST_TAB_PREFIX = 'cinefilm-dashboard-last-tab:'
 
-export default function DashboardPanel({ mode = 'insights', initialTab, films, onBack, onOpenFilm, onOpenPerson, theme, setTheme, onFilmsChanged, isAdmin, canOrder, archivePending, retryArchive, onOpenShelves, onOpenDrives }) {
+export default function DashboardPanel({ mode = 'insights', initialTab, films, onBack, onOpenFilm, onOpenPerson, theme, setTheme, onFilmsChanged, isAdmin, canOrder, archivePending, retryArchive, onOpenShelves, onOpenDrives, onDiscoverNav }) {
   const [scList, setScList] = useState(null) // لیست مرجع انتخاب‌شده وقتی از Missing روی اسم لیست کلیک می‌شه
   const cfg = MODES[mode] || MODES.insights
   const allTabs = cfg.groups ? cfg.groups.flatMap((g) => g.tabs) : cfg.tabs
@@ -152,17 +173,23 @@ export default function DashboardPanel({ mode = 'insights', initialTab, films, o
             ))}
           </nav>
         )}
+        {mode === 'discover' ? (
+          <div className="discover-menu-bar">
+            <DiscoverMenu current={tab} onSelect={(k) => (k === 'year' || k === 'movements' || k === 'hub' ? onDiscoverNav?.(k) : changeTab(k))} />
+          </div>
+        ) : (
         <nav className="dashboard-subnav">
           {visibleTabs.map((k) => {
             const { label, icon: Icon } = tabInfo(k)
             return (
-              <button key={k} className={tab === k ? 'active' : ''} onClick={() => changeTab(k)} title={label}>
+              <button key={k} className={`${tab === k ? 'active' : ''}${k === 'orderlist' ? ' tab-order' : ''}`} onClick={() => changeTab(k)} title={label}>
                 <Icon width={14} height={14} />
                 <span className="dashboard-tab-label">{label}</span>
               </button>
             )
           })}
         </nav>
+        )}
         {!films?.length && tab !== 'audit' && tab !== 'trash' ? (
           // لیست کل آرشیو هنوز نرسیده (چند ثانیه اول بعد از بازکردن اپ) — به‌جای صفر نشون بده در حال لود
           <p className="dashboard-panel-loading">Loading the archive… (numbers appear in a few seconds)</p>
