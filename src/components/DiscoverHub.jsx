@@ -16,6 +16,13 @@ const CARDS = [
   { key: 'themes', title: 'Themes & Eras', sub: 'Subjects, periods, black & white' },
 ]
 
+// بنر اختصاصی هر کارت (public/discover-banners)
+const BANNERS = {
+  year: 'the-year-in-film', movements: 'movements-and-cult', oscars: 'awards-and-oscars', genretops: 'best-by-genre',
+  crafts: 'best-by-craft', directors: 'directors', recommend: 'what-to-watch', watchlists: 'watchlists',
+  followed: 'people-i-follow', collections: 'collections', themes: 'themes-and-eras',
+}
+
 const rating = (f) => Number(f.rating) || 0
 const pickers = {
   year: (f) => Number(f.year) >= 1990,
@@ -68,7 +75,9 @@ export default function DiscoverHub({ films = [], onBack, onOpen }) {
             <button key={c.key} type="button" className="discover-hub-card" onClick={() => onOpen(c.key)}>
               <span className="discover-hub-posters">
                 {/* همیشه ۳ جای پوستر؛ تا بارگذاری، placeholder متحرک نشان داده می‌شود و عکس‌ها فوری (eager) لود می‌شوند */}
-                {[0, 1, 2].map((i) => {
+                {BANNERS[c.key] ? (
+                  <img className="hub-banner" src={`/discover-banners/${BANNERS[c.key]}.webp`} alt="" width="1536" height="324" loading="eager" decoding="async" />
+                ) : [0, 1, 2].map((i) => {
                   const p = (covers[c.key] || [])[i]
                   return p
                     ? <img key={i} src={proxyImg(p)} alt="" loading="eager" decoding="async" />
