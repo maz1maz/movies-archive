@@ -23,7 +23,13 @@ const TABS = [
   { key: 'festivals', sub: 'Festivals & awards', label: 'Festivals', icon: IconCake },
 ]
 
-// نشان جشنواره‌ها روی کارت Festivals (نوشتاری و رسم‌شده؛ بدون وابستگی به عکس بیرونی)
+// بنر اختصاصی هر کارت Cinema News (public/news-banners)
+const NEWS_BANNERS = {
+  news: 'news', comingsoon: 'coming-soon', trending: 'trending-box-office',
+  people: 'people', birthdays: 'birthdays', festivals: 'festivals',
+}
+
+// نشان جشنواره‌ها (فقط اگر بنر نباشد) (نوشتاری و رسم‌شده؛ بدون وابستگی به عکس بیرونی)
 const FESTIVAL_MARKS = [
   { name: 'CANNES', sub: 'Palme d’Or', bg: '#0f3d2e', fg: '#e8c96a' },
   { name: 'VENICE', sub: 'Golden Lion', bg: '#7a1f1f', fg: '#f3d9a4' },
@@ -467,7 +473,9 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
               return (
                 <button key={t.key} type="button" className="discover-hub-card" onClick={() => setTab(t.key)}>
                   <span className="discover-hub-posters">
-                    {t.key === 'festivals' ? FESTIVAL_MARKS.map((m) => (
+                    {NEWS_BANNERS[t.key] ? (
+                      <img className="hub-banner" src={`/news-banners/${NEWS_BANNERS[t.key]}.webp`} alt="" width="1536" height="324" loading="eager" decoding="async" />
+                    ) : t.key === 'festivals' ? FESTIVAL_MARKS.map((m) => (
                       <b key={m.name} className="festival-mark" style={{ background: m.bg, color: m.fg }}>
                         <span>{m.name}</span><small>{m.sub}</small>
                       </b>
@@ -494,7 +502,7 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
           Could not load cinema news. <button className="btn btn-ghost" onClick={()=>setAttempt(n=>n+1)}>Retry</button>
         </div>}
 
-        {!failed && nothingFound && (
+        {!failed && tab && nothingFound && (
           <p className="person-subtitle" style={{ marginTop: 12 }}>
             Nothing to show yet — birthdays fill in as you open actor/director pages, and TMDB keys are needed for
             upcoming titles &amp; trailers.

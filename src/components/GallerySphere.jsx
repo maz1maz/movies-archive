@@ -196,16 +196,15 @@ function SphereScene({ films, onBack, onOpenFilm }) {
     setTileW(Math.round(Math.max(30, Math.min(R * 0.172 * Math.max(1, fill), Math.min(R * 0.38, 140)))))
     if (!inited.current) {
       inited.current = true
-      // شروع از حالت «منفجرشده» بیرون از دید، تا آرشیو موقع لود انگار
-      // جمع می‌شه توی شکل نهایی (همون حس ورود قبلی)
+      // کره از همان لحظه‌ی ورود با اندازه‌ی کامل دیده می‌شود: شروع از کمی بیرون‌تر از جای نهایی
+      // (نه از فاصله‌ی دور)، و ظاهرشدن سریع؛ فقط یک «جا افتادن» ملایم
       for (let i = 0; i < n; i++) {
-        const a = Math.random() * Math.PI * 2
-        const b = Math.acos(2 * Math.random() - 1)
-        const rr = R * (2.6 + Math.random() * 2.4)
-        cur.current[i * 3] = Math.sin(b) * Math.cos(a) * rr
-        cur.current[i * 3 + 1] = Math.cos(b) * rr
-        cur.current[i * 3 + 2] = Math.sin(b) * Math.sin(a) * rr
+        const spread = 1.1 + Math.random() * 0.12
+        cur.current[i * 3] = tgt.current[i * 3] * spread
+        cur.current[i * 3 + 1] = tgt.current[i * 3 + 1] * spread
+        cur.current[i * 3 + 2] = tgt.current[i * 3 + 2] * spread
       }
+      S.current.intro = 0.55
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [n])
@@ -232,7 +231,7 @@ function SphereScene({ films, onBack, onOpenFilm }) {
       const s = S.current
       const { R } = dims.current
 
-      s.intro = Math.min(1, s.intro + dt * 0.75)
+      s.intro = Math.min(1, s.intro + dt * 2.5)
       if (!s.drag) {
         s.vYaw *= 0.94
         s.vPitch *= 0.9
