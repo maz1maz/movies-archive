@@ -1155,6 +1155,7 @@ export default function App() {
             onSelectSpecialCollections={() => changeSection('special-collections')}
             onOpenBookshelf={() => setShowLocationBrowser('wall')}
             onOpenDriveBrowser={() => setShowDriveBrowser(true)}
+            onSelectShopping={() => changeSection('shopping')}
             onSelectInsights={() => changeSection('insights')}
             onSelectDiscover={() => changeSection('discover')}
             onSelectManagement={() => { setManagementTab(null); changeSection('management') }}
@@ -1329,13 +1330,13 @@ export default function App() {
             />
           )}
         </>
-      ) : ['dashboard', 'insights', 'discover-view', 'management'].includes(section) ? (
+      ) : ['dashboard', 'insights', 'shopping', 'discover-view', 'management'].includes(section) ? (
         <>
           <DashboardPanel
             key={section}
-            mode={section === 'discover-view' ? 'discover' : section === 'management' ? 'management' : 'insights'}
+            mode={section === 'discover-view' ? 'discover' : section === 'management' ? 'management' : section === 'shopping' ? 'shopping' : 'insights'}
             initialTab={section === 'discover-view' ? discoverTab : section === 'management' ? managementTab : undefined}
-            canOrder={!isViewer && !isGuest}
+            canOrder={!isGuest}
             archivePending={archivePending}
             retryArchive={loadAllFilmsUnfiltered}
             onOpenShelves={() => setShowLocationBrowser('section')}
@@ -1700,7 +1701,7 @@ export default function App() {
       {/* داشبورد، Year in Film، Gallery و Cinema News فرم ویرایش خودشون رو
           نداشتن؛ دکمه‌ی Edit کارت فیلم اونجا کاری نمی‌کرد و فرم بعداً تو صفحه‌ی
           کارت‌ها باز می‌شد. */}
-      {editing && ['dashboard', 'insights', 'discover', 'discover-view', 'management', 'year-in-film', 'movements', 'gallery', 'cinema-news', 'special-collections'].includes(section) && (
+      {editing && ['dashboard', 'insights', 'shopping', 'discover', 'discover-view', 'management', 'year-in-film', 'movements', 'gallery', 'cinema-news', 'special-collections'].includes(section) && (
         <EditModal
           film={editing}
           onClose={() => setEditing(null)}
@@ -1710,7 +1711,7 @@ export default function App() {
           onDelete={handleDeleteFilm}
         />
       )}
-      {loanFilm && ['dashboard', 'insights', 'discover', 'discover-view', 'management', 'year-in-film', 'movements', 'gallery', 'cinema-news', 'special-collections'].includes(section) && (
+      {loanFilm && ['dashboard', 'insights', 'shopping', 'discover', 'discover-view', 'management', 'year-in-film', 'movements', 'gallery', 'cinema-news', 'special-collections'].includes(section) && (
         <LoanModal film={loanFilm} onClose={() => setLoanFilm(null)} onSaveLoan={(id, patch) => handleSaveFilm(id, patch)} />
       )}
 

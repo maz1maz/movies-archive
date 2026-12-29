@@ -187,9 +187,9 @@ function Gaps({rows,index,...actions}) {
   </>
 }
 
-export default function SpecialCollections({ films, initialTab, onBack, onOpenFilm, canOrder, pending, retry, embedded = false }) {
+export default function SpecialCollections({ films, initialTab, onBack, onOpenFilm, canOrder, pending, retry, embedded = false, initialList, onSwitchTab }) {
   const [tab,setTab] = useState(initialTab || 'missing')
-  const [list,setList] = useState('all')
+  const [list,setList] = useState(initialList || 'all')
   const [custom,setCustom] = useState(null)
   const [fileError,setFileError] = useState('')
   const lists = useMemo(()=>custom ? [custom,...builtIns] : builtIns,[custom])
@@ -207,7 +207,12 @@ export default function SpecialCollections({ films, initialTab, onBack, onOpenFi
     return ()=>controller.abort()
   },[canOrder])
   const actions = {onOpenFilm,canOrder,orders,onAdded:m=>setOrders(prev=>new Set(prev).add(orderKey(m)))}
-  const onSource = label => {setList(label);setTab('lists');window.scrollTo(0,0)}
+  const onSource = label => {
+    // داخل Shopping تب بیرونی هم باید List Coverage بشه، نه فقط state داخلی
+    if (onSwitchTab) onSwitchTab('sc-lists', label)
+    else {setList(label);setTab('lists')}
+    window.scrollTo(0,0)
+  }
   const importList = async e => {
     const file = e.target.files[0]
     if (!file) return

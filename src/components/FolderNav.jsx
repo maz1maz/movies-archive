@@ -1,6 +1,6 @@
 import { proxyImg } from '../utils/proxyImg.js'
 import { useMemo, useState } from 'react'
-import { IconLayers, IconTV, IconBarChart, IconDisc, IconStar, IconFilm, IconSearch, IconClose, IconSparkles, IconNewspaper, IconChevronRight, IconTrophy, IconMasks, IconGear } from './icons.jsx'
+import { IconLayers, IconTV, IconBarChart, IconDisc, IconStar, IconFilm, IconSearch, IconClose, IconSparkles, IconNewspaper, IconChevronRight, IconTrophy, IconMasks, IconGear, IconCart } from './icons.jsx'
 import PosterCollage from './PosterCollage.jsx'
 
 function escapeRegex(s) {
@@ -53,6 +53,7 @@ export default function FolderNav({
   onSelectSpecialCollections,
   onOpenBookshelf,
   onOpenDriveBrowser,
+  onSelectShopping,
   onSelectInsights,
   onSelectDiscover,
   onSelectManagement,
@@ -229,7 +230,6 @@ export default function FolderNav({
                 </span>
                 <IconChevronRight width={18} height={18} className="folder-card-chevron" />
               </button>
-              <div className="folder-section-label">Explore</div>
               <button className="folder-card reveal-item reveal-8" onClick={onSelectSpecialCollections}>
                 <span className="folder-icon">
                   <IconStar width={32} height={32} />
@@ -240,6 +240,17 @@ export default function FolderNav({
                 </span>
                 <IconChevronRight width={18} height={18} className="folder-card-chevron" />
               </button>
+              <button className="folder-card reveal-item reveal-8" onClick={onSelectShopping}>
+                <span className="folder-icon">
+                  <IconCart width={32} height={32} />
+                </span>
+                <span className="folder-card-text">
+                  <h2>Shopping</h2>
+                  <p>Missing Blu-rays &amp; my order list</p>
+                </span>
+                <IconChevronRight width={18} height={18} className="folder-card-chevron" />
+              </button>
+              <div className="folder-section-label">Explore</div>
               <button className="folder-card reveal-item reveal-9" onClick={onSelectDiscover}>
                 <span className="folder-icon">
                   <IconFilm width={32} height={32} />
@@ -270,7 +281,7 @@ export default function FolderNav({
                 </span>
                 <IconChevronRight width={18} height={18} className="folder-card-chevron" />
               </button>
-              <button className="folder-card folder-card-wide reveal-item reveal-9" onClick={onSelectInsights}>
+              <button className="folder-card reveal-item reveal-9" onClick={onSelectInsights}>
                 <span className="folder-icon">
                   <IconBarChart width={32} height={32} />
                 </span>

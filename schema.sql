@@ -159,7 +159,8 @@ CREATE TABLE IF NOT EXISTS order_list (
   releaseDate TEXT,
   source TEXT,
   director TEXT,
-  addedAt TEXT DEFAULT (datetime('now'))
+  addedAt TEXT DEFAULT (datetime('now')),
+  userId TEXT
 );
 
 -- کاربران برنامه. مهمان‌ها (بدون سشن) فقط دسترسی مشاهده دارن.

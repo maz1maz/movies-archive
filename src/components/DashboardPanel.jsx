@@ -52,7 +52,8 @@ const TAB_DEFS = {
   roadmap: { label: 'Roadmap', icon: IconSparkles },
   duplicates: { label: 'Duplicates', icon: IconLayers },
   loaned: { label: 'Loaned Out', icon: IconHandshake },
-  orderlist: { label: 'Order List', icon: IconSave },
+  orderlist: { label: 'My Order List', icon: IconSave },
+  legacyorders: { label: 'Legacy Order List', icon: IconSave },
   'sc-missing': { label: 'Missing Blu-ray', icon: IconStar },
   'sc-lists': { label: 'List Coverage', icon: IconStar },
   'sc-directors': { label: 'Director Completion', icon: IconStar },
@@ -66,13 +67,14 @@ const MODES = {
   insights: { eyebrow: 'Archive', title: 'Archive Insights', tabs: ['overview', 'wrapped', 'countries'], labels: { countries: 'Countries Map' } },
   // دنیای سینما (کارت‌های Discover Cinema به یکی از این تب‌ها می‌رن)
   discover: { eyebrow: 'Explore', title: 'Discover Cinema', tabs: ['oscars', 'genretops', 'crafts', 'countries', 'directors', 'recommend', 'watchlists', 'followed', 'collections', 'themes'] },
+  // خرید و تکمیل بلوری — برای همه‌ی کاربرهای واردشده؛ هر کاربر فهرست سفارش شخصی خودش رو داره
+  shopping: { eyebrow: 'Blu-ray only', title: 'Shopping', tabs: ['sc-missing', 'orderlist', 'sc-lists', 'sc-directors', 'sc-sets', 'sc-gaps'] },
   // مدیریت آرشیو — فقط مدیر
   management: {
     eyebrow: 'Admin only',
     title: 'Management',
     groups: [
-      { key: 'shopping', label: 'Shopping', tabs: ['sc-missing', 'orderlist', 'sc-lists', 'sc-directors', 'sc-sets', 'sc-gaps'] },
-      { key: 'library', label: 'Library', tabs: ['@shelves', '@drives', 'duplicates', 'loaned'] },
+      { key: 'library', label: 'Library', tabs: ['@shelves', '@drives', 'duplicates', 'loaned', 'legacyorders'] },
       { key: 'health', label: 'Archive Health', tabs: ['health', 'discover', 'trash', 'audit', 'export'] },
       { key: 'system', label: 'System', tabs: ['apiusage', 'roadmap'] },
     ],
@@ -83,6 +85,7 @@ const ACTION_TABS = { '@shelves': { label: 'Shelves', icon: IconBookshelf }, '@d
 const LAST_TAB_PREFIX = 'cinefilm-dashboard-last-tab:'
 
 export default function DashboardPanel({ mode = 'insights', initialTab, films, onBack, onOpenFilm, onOpenPerson, theme, setTheme, onFilmsChanged, isAdmin, canOrder, archivePending, retryArchive, onOpenShelves, onOpenDrives }) {
+  const [scList, setScList] = useState(null) // لیست مرجع انتخاب‌شده وقتی از Missing روی اسم لیست کلیک می‌شه
   const cfg = MODES[mode] || MODES.insights
   const allTabs = cfg.groups ? cfg.groups.flatMap((g) => g.tabs) : cfg.tabs
   const realTabs = allTabs.filter((t) => !t.startsWith('@'))
@@ -99,6 +102,7 @@ export default function DashboardPanel({ mode = 'insights', initialTab, films, o
     if (key === '@shelves') return onOpenShelves?.()
     if (key === '@drives') return onOpenDrives?.()
     setTab(key)
+    if (key !== 'sc-lists') setScList(null)
     try {
       window.localStorage.setItem(LAST_TAB_PREFIX + mode, key)
     } catch {
@@ -120,7 +124,7 @@ export default function DashboardPanel({ mode = 'insights', initialTab, films, o
   }
 
   return (
-    <div className="dashboard-panel">
+    <div className={`dashboard-panel dashboard-mode-${mode}`}>
       <div className="container">
         <div className="dashboard-topbar">
           <button className="btn btn-ghost folder-back" onClick={onBack}>
@@ -180,12 +184,12 @@ export default function DashboardPanel({ mode = 'insights', initialTab, films, o
           {tab === 'trash' && <DashboardAuditPanel key="trash" initialFilter="trash" isAdmin={isAdmin} onFilmsChanged={onFilmsChanged} films={films} onOpenFilm={onOpenFilm} />}
           {tab === 'directors' && <DirectorsBrowse films={films} onOpenPerson={onOpenPerson} />}
           {SC_TAB[tab] && (
-            <SpecialCollections key={tab} embedded films={films} initialTab={SC_TAB[tab]} onOpenFilm={onOpenFilm} canOrder={canOrder} pending={archivePending && !films?.length} retry={retryArchive} />
+            <SpecialCollections key={tab + (scList || '')} embedded films={films} initialTab={SC_TAB[tab]} initialList={tab === 'sc-lists' ? scList : null} onSwitchTab={(k, label) => { setScList(label || null); changeTab(k); if (label) setScList(label) }} onOpenFilm={onOpenFilm} canOrder={canOrder} pending={archivePending && !films?.length} retry={retryArchive} />
           )}
           {tab === 'apiusage' && <DashboardApiUsagePanel />}
           {tab === 'duplicates' && <DashboardDuplicatesPanel films={films} onOpenFilm={onOpenFilm} onFilmsChanged={onFilmsChanged} />}
           {tab === 'loaned' && <DashboardLoanedPanel films={films} onOpenFilm={onOpenFilm} />}
-          {tab === 'orderlist' && <DashboardOrderListPanel />}
+          {(tab === 'orderlist' || tab === 'legacyorders') && <DashboardOrderListPanel key={tab} legacy={tab === 'legacyorders'} />}
           {tab === 'recommend' && <DashboardRecommendPanel films={films} onOpenFilm={onOpenFilm} />}
           {tab === 'discover' && <DashboardDiscoverPanel films={films} onOpenFilm={onOpenFilm} onFilmsChanged={onFilmsChanged} />}
           {tab === 'export' && <DashboardExportPanel films={films} />}
