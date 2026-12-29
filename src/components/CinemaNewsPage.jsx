@@ -15,12 +15,12 @@ import { imdbUrl } from '../utils/imdbLink.js'
 
 // منوی مرتب: Box Office داخل Trending، Trailers داخل Coming Soon؛ People به دو آیتم جدا (چهره‌ها / تولدها) تقسیم شد
 const TABS = [
-  { key: 'news', label: 'News', icon: IconNewspaper },
-  { key: 'comingsoon', label: 'Coming Soon', icon: IconClapperPlay },
-  { key: 'trending', label: 'Trending & Box Office', icon: IconBarChart },
-  { key: 'people', label: 'People', icon: IconUser },
-  { key: 'birthdays', label: 'Birthdays', icon: IconCake },
-  { key: 'festivals', label: 'Festivals', icon: IconCake },
+  { key: 'news', sub: 'Headlines, movies & series', label: 'News', icon: IconNewspaper },
+  { key: 'comingsoon', sub: 'Upcoming releases & trailers', label: 'Coming Soon', icon: IconClapperPlay },
+  { key: 'trending', sub: 'Trending & box office', label: 'Trending & Box Office', icon: IconBarChart },
+  { key: 'people', sub: 'Trending people', label: 'People', icon: IconUser },
+  { key: 'birthdays', sub: 'Born today', label: 'Birthdays', icon: IconCake },
+  { key: 'festivals', sub: 'Festivals & awards', label: 'Festivals', icon: IconCake },
 ]
 
 function formatUpdatedAt(sqliteDatetime) {
@@ -323,7 +323,7 @@ function PeopleGrid({ items, subtitleKey }) {
 export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme, films }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState('news')
+  const [tab, setTab] = useState(null) // null = منوی کارت‌های تصویری (مثل Discover)
 
   const [attempt, setAttempt] = useState(0)
   const [failed, setFailed] = useState(false)
@@ -377,6 +377,25 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
     [data]
   )
 
+  // پوسترهای کارت‌ها: از داده‌ی خود صفحه، و اگر خالی بود از پوسترهای آرشیو
+  const covers = useMemo(() => {
+    const pick = (list, key = 'poster') => list.map((x) => x?.[key]).filter(Boolean)
+    const fallback = (films || []).filter((f) => f.poster).sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0)).map((f) => f.poster)
+    const mk = (primary, offset) => {
+      const out = [...new Set(primary)].slice(0, 3)
+      for (let i = offset; out.length < 3 && i < fallback.length; i += 1) if (!out.includes(fallback[i])) out.push(fallback[i])
+      return out
+    }
+    return {
+      news: mk(pick(trailers), 0),
+      comingsoon: mk([...pick(upcoming), ...pick(generalMovies)], 10),
+      trending: mk([...pick(trendingMoviesWeek), ...pick(boxOffice)], 20),
+      people: mk(pick(trendingPeople, 'photo'), 30),
+      birthdays: mk([...pick(birthdays, 'photo'), ...pick(bornTodayGeneral, 'photo')], 40),
+      festivals: mk([], 50),
+    }
+  }, [trailers, upcoming, generalMovies, trendingMoviesWeek, boxOffice, trendingPeople, birthdays, bornTodayGeneral, films])
+
   const movieHeadlines = useMemo(() => headlinesEn.filter((h) => classifyHeadline(h.title) === 'movie'), [headlinesEn])
   const seriesHeadlines = useMemo(() => headlinesEn.filter((h) => classifyHeadline(h.title) === 'series'), [headlinesEn])
 
@@ -412,7 +431,7 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
     <div className="dashboard-panel cinema-news-page">
       <div className="container">
         <div className="dashboard-topbar">
-          <button className="btn btn-ghost folder-back" onClick={onBack}>
+          <button className="btn btn-ghost folder-back" onClick={() => (tab ? setTab(null) : onBack())}>
             ← Back
           </button>
           {setTheme && (
@@ -434,17 +453,27 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
           Headlines, upcoming releases, trends and birthdays — built from your own collection
         </p>
 
-        <nav className="dashboard-subnav">
-          {TABS.map((t) => {
-            const Icon = t.icon
-            return (
-              <button key={t.key} aria-pressed={tab === t.key} className={tab === t.key ? 'active' : ''} onClick={() => setTab(t.key)} title={t.label}>
-                <Icon width={14} height={14} />
-                <span className="dashboard-tab-label">{t.label}</span>
-              </button>
-            )
-          })}
-        </nav>
+        {!tab && (
+          <div className="discover-hub-grid">
+            {TABS.map((t) => {
+              const posters = [0, 1, 2].map((i) => (covers[t.key] || [])[i])
+              return (
+                <button key={t.key} type="button" className="discover-hub-card" onClick={() => setTab(t.key)}>
+                  <span className="discover-hub-posters">
+                    {posters.map((p, i) => p
+                      ? <img key={i} src={proxyImg(p)} alt="" loading="eager" decoding="async" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />
+                      : <i key={i} className="discover-hub-ph" aria-hidden="true" />)}
+                  </span>
+                  <span className="discover-hub-text">
+                    <strong>{t.label}</strong>
+                    <small>{t.sub}</small>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+
 
         {loading && <div role="status" className="news-loading">
           Loading cinema news...
@@ -461,7 +490,7 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
           </p>
         )}
 
-        {!failed && !loading && !nothingFound && !tabHasContent[tab] && (
+        {!failed && !loading && !nothingFound && tab && !tabHasContent[tab] && (
           <p className="person-subtitle" style={{ marginTop: 12 }}>
             Nothing here yet.
           </p>
