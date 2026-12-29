@@ -678,7 +678,6 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
               </button>
             ) : <span />}
             {lookupError && <span className="edit-lookup-error">{lookupError}</span>}
-            {linkNote && !lookupError && <span className="edit-lookup-note">{linkNote}</span>}
             {!isNew && onDelete && (
               confirmingDelete ? (
                 <span className="edit-delete-confirm">
@@ -741,6 +740,7 @@ export default function EditModal({ film, onClose, onSave, onAutofill, onDelete,
                 {linkLoading ? '...' : 'Fetch'}
               </button>
             </div>
+            {linkNote && !lookupError && <span className="edit-lookup-note">{linkNote}</span>}
             {lookupError && <span className="edit-lookup-error">{lookupError}</span>}
           </label>
 
