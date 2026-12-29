@@ -1,7 +1,8 @@
 import ArchiveProtection from './ArchiveProtection.jsx'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import DashboardOverview from './DashboardOverview.jsx'
 import FilterMenu from './FilterMenu.jsx'
+import { proxyImg } from '../utils/proxyImg.js'
 import { IconBarChart, IconTrophy, IconMasks, IconSun, IconMoon, IconSave, IconDice, IconClapper, IconBookshelf, IconLayers, IconHandshake, IconSparkles, IconCheck, IconDocument, IconUser, IconGlobe, IconStar, IconGear, IconDisc, IconSearch, IconCart } from './icons.jsx'
 
 // Lazy: می‌کشه d3-geo/topojson-client/world-atlas/i18n-iso-countries رو تو
@@ -108,13 +109,56 @@ const ACTION_TABS = { '@shelves': { label: 'Shelves', icon: IconBookshelf }, '@d
 
 const LAST_TAB_PREFIX = 'cinefilm-dashboard-last-tab:'
 
+// کارت‌های ورودی Archive Insights: سه پوستر + عنوان و توضیح کوتاه
+const HUB_SUB = {
+  overview: 'Stats, charts & Wrapped', countries: 'Films by country', locations: 'Where films were shot',
+  setin: 'Where stories are set', 'sc-missing': 'Blu-rays still to buy', 'sc-directors': 'Complete a director’s run',
+  'sc-sets': 'Finish a collection', 'sc-gaps': 'Missing parts of your sets', orderlist: 'Your personal wish list',
+}
+function InsightsHub({ tabs, films = [], tabInfo, onOpen }) {
+  const covers = useMemo(() => {
+    const ranked = films.filter((f) => f.poster).sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0)).map((f) => f.poster)
+    return Object.fromEntries(tabs.map((k, idx) => {
+      const out = []
+      for (let i = idx * 7; out.length < 3 && i < ranked.length + idx * 7; i += 1) {
+        const p = ranked[i % Math.max(ranked.length, 1)]
+        if (p && !out.includes(p)) out.push(p)
+      }
+      return [k, out]
+    }))
+  }, [films, tabs])
+  return (
+    <div className="discover-hub-grid">
+      {tabs.map((k) => {
+        const { label, icon: Icon } = tabInfo(k)
+        return (
+          <button key={k} type="button" className="discover-hub-card" onClick={() => onOpen(k)}>
+            <span className="discover-hub-posters">
+              {[0, 1, 2].map((i) => (covers[k] || [])[i]
+                ? <img key={i} src={proxyImg(covers[k][i])} alt="" loading="eager" decoding="async" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />
+                : <i key={i} className="discover-hub-ph" aria-hidden="true" />)}
+            </span>
+            <span className="discover-hub-text">
+              <strong><Icon width={14} height={14} style={{ verticalAlign: '-2px', marginInlineEnd: 6 }} />{label}</strong>
+              <small>{HUB_SUB[k]}</small>
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export default function DashboardPanel({ mode = 'insights', initialTab, films, onBack, onOpenFilm, onOpenPerson, theme, setTheme, onFilmsChanged, isAdmin, canOrder, archivePending, retryArchive, onOpenShelves, onOpenDrives, onDiscoverNav }) {
   const [scList, setScList] = useState(null) // لیست مرجع انتخاب‌شده وقتی از Missing روی اسم لیست کلیک می‌شه
   const cfg = MODES[mode] || MODES.insights
   const allTabs = cfg.groups ? cfg.groups.flatMap((g) => g.tabs) : cfg.tabs
   const realTabs = allTabs.filter((t) => !t.startsWith('@'))
+  // Archive Insights مثل Discover و Cinema News با منوی کارت‌های تصویری شروع می‌شود (tab = null)
+  const hubMode = mode === 'insights'
   const [tab, setTab] = useState(() => {
     if (initialTab && realTabs.includes(initialTab)) return initialTab
+    if (hubMode) return null
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem(LAST_TAB_PREFIX + mode) : null
     return realTabs.includes(saved) ? saved : realTabs[0]
   })
@@ -152,7 +196,7 @@ export default function DashboardPanel({ mode = 'insights', initialTab, films, o
     <div className={`dashboard-panel dashboard-mode-${mode}`}>
       <div className="container">
         <div className="dashboard-topbar">
-          <button className="btn btn-ghost folder-back" onClick={onBack}>
+          <button className="btn btn-ghost folder-back" onClick={() => (hubMode && tab ? setTab(null) : onBack())}>
             ← Back
           </button>
           {setTheme && (
@@ -181,6 +225,10 @@ export default function DashboardPanel({ mode = 'insights', initialTab, films, o
           <div className="discover-menu-bar">
             <DiscoverMenu current={tab} onSelect={(k) => (k === 'year' || k === 'movements' || k === 'hub' ? onDiscoverNav?.(k) : changeTab(k))} />
           </div>
+        ) : hubMode ? (
+          !tab && (
+            <InsightsHub tabs={visibleTabs} films={films} tabInfo={tabInfo} onOpen={changeTab} />
+          )
         ) : (
         <nav className="dashboard-subnav">
           {visibleTabs.map((k) => {
@@ -194,7 +242,7 @@ export default function DashboardPanel({ mode = 'insights', initialTab, films, o
           })}
         </nav>
         )}
-        {!films?.length && tab !== 'audit' && tab !== 'trash' ? (
+        {!tab ? null : !films?.length && tab !== 'audit' && tab !== 'trash' ? (
           // لیست کل آرشیو هنوز نرسیده (چند ثانیه اول بعد از بازکردن اپ) — به‌جای صفر نشون بده در حال لود
           <p className="dashboard-panel-loading">Loading the archive… (numbers appear in a few seconds)</p>
         ) : (
