@@ -3117,13 +3117,16 @@ async function handleFetch(request, env, ctx) {
 
       // ---- GET /api/audit-log — تاریخچه‌ی تغییرات (کی چی رو کی تغییر داد) ----
       if (method === 'GET' && pathname === '/api/audit-log') {
-        const denied = requireEditAccess()
+        const denied = requireAdmin()
         if (denied) return denied
         const rows = await readAudit(db, url.searchParams)
         return json(rows, 200, { ...corsHeaders, 'Cache-Control': 'private, no-store' })
       }
 
-      if (method === 'GET' && pathname === '/api/order-list') {        try {
+      if (method === 'GET' && pathname === '/api/order-list') {
+        const denied = requireAdmin()
+        if (denied) return denied
+        try {
           const result = await db.prepare('SELECT * FROM order_list ORDER BY addedAt DESC').all()
           return json(result.results || [], 200, corsHeaders)
         } catch (e) {
@@ -3153,7 +3156,7 @@ async function handleFetch(request, env, ctx) {
       }
 
       if (method === 'DELETE' && pathname.startsWith('/api/order-list/')) {
-        const denied = requireEditAccess()
+        const denied = requireAdmin()
         if (denied) return denied
         const id = pathname.split('/').pop()
         try {

@@ -187,7 +187,7 @@ function Gaps({rows,index,...actions}) {
   </>
 }
 
-export default function SpecialCollections({ films, initialTab, onBack, onOpenFilm, canOrder, pending, retry }) {
+export default function SpecialCollections({ films, initialTab, onBack, onOpenFilm, canOrder, pending, retry, embedded = false }) {
   const [tab,setTab] = useState(initialTab || 'missing')
   const [list,setList] = useState('all')
   const [custom,setCustom] = useState(null)
@@ -219,11 +219,12 @@ export default function SpecialCollections({ films, initialTab, onBack, onOpenFi
     } catch(error) { setFileError(error.message) }
   }
   return <main className="dashboard-panel sc-page"><div className="container">
-    <button className="btn btn-ghost" onClick={onBack}>← Back</button>
-    <p className="dashboard-eyebrow">Blu-ray only · {lists.length} reference lists</p>
-    <h1 className="dashboard-title">Special Collections</h1>
-    <nav className="sc-tabs" aria-label="Special Collections">{Object.entries(tabs).map(([id,label])=>
-      <button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</nav>
+    {/* embedded: داخل Management → Shopping؛ تب انتخاب‌شده از بیرون میاد و هدر/ناوبری تکراری نیست */}
+    {!embedded && <button className="btn btn-ghost" onClick={onBack}>← Back</button>}
+    {!embedded && <p className="dashboard-eyebrow">Blu-ray only · {lists.length} reference lists</p>}
+    {!embedded && <h1 className="dashboard-title">Special Collections</h1>}
+    {!embedded && <nav className="sc-tabs" aria-label="Special Collections">{Object.entries(tabs).map(([id,label])=>
+      <button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</nav>}
     {pending ? <p role="status">Loading the archive…</p> : !films.length ?
       <button className="btn btn-ghost" onClick={retry}>Archive unavailable · Retry</button> :
       tab==='directors'||tab==='sets' ? <RemoteList key={tab} director={tab==='directors'} index={index} {...actions}/> : <>
