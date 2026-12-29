@@ -431,7 +431,7 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
           Cinema News
         </h1>
         <p className="person-subtitle" style={{ marginBottom: 20 }}>
-          Birthdays, what's coming, and new trailers — built from your own collection
+          Headlines, upcoming releases, trends and birthdays — built from your own collection
         </p>
 
         <nav className="dashboard-subnav">

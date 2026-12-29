@@ -69,7 +69,13 @@ export default function DiscoverHub({ films = [], onBack, onOpen }) {
           {CARDS.map((c) => (
             <button key={c.key} type="button" className="discover-hub-card" onClick={() => onOpen(c.key)}>
               <span className="discover-hub-posters">
-                {(covers[c.key] || []).map((p, i) => <img key={i} src={proxyImg(p)} alt="" loading="lazy" />)}
+                {/* همیشه ۳ جای پوستر؛ تا بارگذاری، placeholder متحرک نشان داده می‌شود و عکس‌ها فوری (eager) لود می‌شوند */}
+                {[0, 1, 2].map((i) => {
+                  const p = (covers[c.key] || [])[i]
+                  return p
+                    ? <img key={i} src={proxyImg(p)} alt="" loading="eager" decoding="async" />
+                    : <i key={i} className="discover-hub-ph" aria-hidden="true" />
+                })}
               </span>
               <span className="discover-hub-text">
                 <strong>{c.title}</strong>
