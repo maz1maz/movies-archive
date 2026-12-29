@@ -1,6 +1,6 @@
 import { proxyImg } from '../utils/proxyImg.js'
 import { useMemo, useState } from 'react'
-import { IconLayers, IconTV, IconBarChart, IconDisc, IconStar, IconFilm, IconSearch, IconClose, IconSparkles, IconNewspaper, IconChevronRight, IconTrophy, IconMasks, IconGear, IconCart } from './icons.jsx'
+import { IconLayers, IconTV, IconBarChart, IconDisc, IconStar, IconFilm, IconSearch, IconClose, IconSparkles, IconNewspaper, IconChevronRight, IconTrophy, IconMasks, IconGear } from './icons.jsx'
 import PosterCollage from './PosterCollage.jsx'
 
 function escapeRegex(s) {
@@ -53,7 +53,6 @@ export default function FolderNav({
   onSelectSpecialCollections,
   onOpenBookshelf,
   onOpenDriveBrowser,
-  onSelectShopping,
   onSelectInsights,
   onSelectDiscover,
   onSelectManagement,
@@ -237,16 +236,6 @@ export default function FolderNav({
                 <span className="folder-card-text">
                   <h2>Special Collections</h2>
                   <p>Special editions · coming soon</p>
-                </span>
-                <IconChevronRight width={18} height={18} className="folder-card-chevron" />
-              </button>
-              <button className="folder-card reveal-item reveal-8" onClick={onSelectShopping}>
-                <span className="folder-icon">
-                  <IconCart width={32} height={32} />
-                </span>
-                <span className="folder-card-text">
-                  <h2>Shopping</h2>
-                  <p>Missing Blu-rays &amp; my order list</p>
                 </span>
                 <IconChevronRight width={18} height={18} className="folder-card-chevron" />
               </button>

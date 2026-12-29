@@ -54,7 +54,7 @@ try {
         await stats.click()
         assert.ok(await page.locator('.folder-card').evaluateAll(cards=>cards.every(c=>c.scrollWidth<=c.clientWidth+1 && c.clientHeight>=44)))
       }
-      assert.equal(await page.locator('.folder-card:visible').count(), 10)
+      assert.equal(await page.locator('.folder-card:visible').count(), 9)
     }
     const boxes = await page.locator(member ? '.folder-card' : '.landing-h1,.landing-nav-cta').evaluateAll(
       elements => elements.map(el => el.getBoundingClientRect().toJSON()))
@@ -71,7 +71,7 @@ try {
       await input.fill('zztest')
       await page.locator('.folder-nav-search-results').waitFor({timeout:5000})
       await page.locator('.folder-nav-search-outer .search-clear').click()
-      assert.equal(await page.locator('.folder-card:visible').count(),10)
+      assert.equal(await page.locator('.folder-card:visible').count(),9)
     }
     assert.deepEqual(errors, [])
     await page.close()

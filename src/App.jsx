@@ -1162,7 +1162,6 @@ export default function App() {
             onSelectSpecialCollections={() => changeSection('special-collections')}
             onOpenBookshelf={() => setShowLocationBrowser('wall')}
             onOpenDriveBrowser={() => setShowDriveBrowser(true)}
-            onSelectShopping={() => changeSection('shopping')}
             onSelectInsights={() => changeSection('insights')}
             onSelectDiscover={() => changeSection('discover')}
             onSelectManagement={() => { setManagementTab(null); changeSection('management') }}
@@ -1339,8 +1338,8 @@ export default function App() {
         <>
           <DashboardPanel
             key={section}
-            mode={section === 'discover-view' ? 'discover' : section === 'management' ? 'management' : section === 'shopping' ? 'shopping' : 'insights'}
-            initialTab={section === 'discover-view' ? discoverTab : section === 'management' ? managementTab : undefined}
+            mode={section === 'discover-view' ? 'discover' : section === 'management' ? 'management' : 'insights'}
+            initialTab={section === 'discover-view' ? discoverTab : section === 'management' ? managementTab : section === 'shopping' ? 'sc-missing' : undefined}
             canOrder={!isGuest}
             archivePending={archivePending}
             retryArchive={loadAllFilmsUnfiltered}
