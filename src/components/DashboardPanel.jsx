@@ -119,6 +119,12 @@ const HUB_SUB = {
   discover: 'Data quality & cleanup', trash: 'Restore deleted films', audit: 'Who changed what',
   export: 'Backup & export', apiusage: 'OMDb / TMDB usage', roadmap: 'What’s planned',
 }
+// بنر اختصاصی هر کارت Archive Insights (public/insights-banners)؛ بقیه‌ی کارت‌ها پوستر/آیکون دارند
+const HUB_BANNERS = {
+  overview: 'overview', countries: 'countries', locations: 'filming-locations', setin: 'set-in',
+  'sc-missing': 'missing-blu-ray', 'sc-directors': 'director-completion', 'sc-sets': 'collection-completion',
+  'sc-gaps': 'collection-gaps', orderlist: 'my-order-list',
+}
 // کارت‌هایی که پوستر مرتبطی ندارند (ابزار/پشتیبان/لاگ): سه کاشی آیکون‌دار
 const ICON_ONLY = new Set(['orderlist', 'legacyorders', 'health', 'discover', 'trash', 'audit', 'export', 'apiusage', 'roadmap'])
 function InsightsHub({ tabs, sections, films = [], tabInfo, onOpen }) {
@@ -177,7 +183,9 @@ function InsightsHub({ tabs, sections, films = [], tabInfo, onOpen }) {
     return (
       <button key={k} type="button" className="discover-hub-card" onClick={() => onOpen(k)}>
         <span className="discover-hub-posters">
-          {ICON_ONLY.has(k) ? [0, 1, 2].map((i) => (
+          {HUB_BANNERS[k] ? (
+            <img className="hub-banner" src={`/insights-banners/${HUB_BANNERS[k]}.webp`} alt="" width="1536" height="324" loading="eager" decoding="async" />
+          ) : ICON_ONLY.has(k) ? [0, 1, 2].map((i) => (
             <i key={i} className={`hub-icon-tile hub-icon-tile-${i}`} aria-hidden="true"><Icon width={i === 1 ? 54 : 34} height={i === 1 ? 54 : 34} /></i>
           )) : [0, 1, 2].map((i) => (covers[k] || [])[i]
             ? <img key={i} src={proxyImg(covers[k][i])} alt="" loading="eager" decoding="async" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />
