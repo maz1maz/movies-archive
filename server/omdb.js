@@ -1,4 +1,5 @@
 import { metadataFetch } from './lib/metadataFetch.js'
+import { imdbYear } from './lib/imdbYear.js'
 // Optional metadata enrichment from OMDb. Values entered by the collector are
 // never overwritten: OMDb only fills fields that are still empty.
 import { enrichSeriesFromTVMaze } from './tvmaze.js'
@@ -95,6 +96,12 @@ export async function enrichFilm(baseFilm, key, onApiCall, opts = {}) {
   if (data.Year && data.Year !== 'N/A') {
     const year = parseInt(data.Year, 10)
     if (!Number.isNaN(year)) fillMissing(out, 'year', year)
+  }
+  // ملاک سال IMDb است، نه OMDb: فقط وقتی سال خالی بود و از OMDb پر شد، با سال IMDb جایگزین می‌شود.
+  // سالی که کاربر از قبل ثبت کرده هیچ‌وقت خودکار عوض نمی‌شود.
+  if (isEmpty(film.year) && !isEmpty(out.year)) {
+    const fromImdb = await imdbYear(data.imdbID || out.imdbId)
+    if (fromImdb) out.year = fromImdb
   }
   // OMDb فقط عنوان رایج/انگلیسی رو می‌ده، نه عنوان اصلی — قبلاً همین رو تو originalTitle می‌ریختیم
   // و عنوان اصلی واقعی (مثلاً ایتالیایی) بعد از Fetch با عنوان انگلیسی عوض می‌شد.

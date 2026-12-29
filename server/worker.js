@@ -1,5 +1,6 @@
 import { directorReference } from './lib/directorReference.js'
 import { trashFilm, restoreTrashedFilm, readAudit } from './lib/filmTrash.js'
+import { imdbYear } from './lib/imdbYear.js'
 import { checkProtection, protectionStatus } from './lib/protection.js'
 import { filmDelta } from './lib/filmDelta.js'
 import { withMetadataCache } from './lib/metadataFetch.js'
@@ -2405,7 +2406,12 @@ async function handleFetch(request, env, ctx) {
         // این دو مرحله مستقل از همدیگه‌ن (یکی پوستر رو از TMDB می‌گیره، اون یکی
         // director/cast/synopsis رو از Letterboxd) — موازی اجراشون می‌کنیم تا
         // زمان کل درخواست کمتر بشه و به سقف زمانی Worker نخوریم.
+        const imdbOfficialYear = imdbYear(result.imdbId)
         await Promise.all([addTmdbPosterFallback(result), fillMissingFromLetterboxd(result)])
+        // ملاک سال IMDb است (OMDb گاهی سال اکران محلی می‌دهد؛ مثلاً The Pianist ۲۰۰۳ به‌جای ۲۰۰۲).
+        // اگر فیلم موجود باشه، پنل «تفاوت‌ها» به کاربر اجازه‌ی تأیید می‌ده.
+        const officialYear = await imdbOfficialYear
+        if (officialYear) result.year = officialYear
         return json(result, 200, corsHeaders)
       }
 
