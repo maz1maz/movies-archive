@@ -66,16 +66,8 @@ const SC_TAB = { 'sc-missing': 'missing', 'sc-directors': 'directors', 'sc-sets'
 
 const MODES = {
   // آمار و نمودار آرشیو (برای همه‌ی کاربرها)
-  insights: {
-    eyebrow: 'Archive',
-    title: 'Archive Insights',
-    labels: { countries: 'Countries' },
-    // Shopping دیگر کارت جدا در صفحه‌ی اصلی نیست؛ یک گروه داخل Insights است (فقط برای کاربرهای واردشده)
-    groups: [
-      { key: 'archive', label: 'Archive', tabs: ['overview', 'countries', 'locations', 'setin'] },
-      { key: 'shopping', label: 'Shopping', needsOrder: true, tabs: ['sc-missing', 'sc-directors', 'sc-sets', 'sc-gaps', 'orderlist'] },
-    ],
-  },
+  // Shopping جدا نیست؛ تب‌هایش بعد از Set In در همین ردیف می‌آیند (فقط برای کاربرهای واردشده)
+  insights: { eyebrow: 'Archive', title: 'Archive Insights', tabs: ['overview', 'countries', 'locations', 'setin', 'sc-missing', 'sc-directors', 'sc-sets', 'sc-gaps', 'orderlist'], labels: { countries: 'Countries' }, orderTabs: ['sc-missing', 'sc-directors', 'sc-sets', 'sc-gaps', 'orderlist'] },
   // دنیای سینما (کارت‌های Discover Cinema به یکی از این تب‌ها می‌رن)
   discover: { eyebrow: 'Explore', title: 'Discover Cinema', tabs: ['oscars', 'genretops', 'crafts', 'countries', 'directors', 'recommend', 'watchlists', 'followed', 'collections', 'themes'], labels: { countries: 'World Cinema' } },
   // خرید و تکمیل بلوری — برای همه‌ی کاربرهای واردشده؛ هر کاربر فهرست سفارش شخصی خودش رو داره
@@ -128,7 +120,7 @@ export default function DashboardPanel({ mode = 'insights', initialTab, films, o
   })
   const groups = cfg.groups ? cfg.groups.filter((g) => !g.needsOrder || canOrder) : null
   const group = groups ? groups.find((g) => g.tabs.includes(tab)) || groups[0] : null
-  const visibleTabs = group ? group.tabs : cfg.tabs
+  const visibleTabs = (group ? group.tabs : cfg.tabs).filter((k) => canOrder || !cfg.orderTabs?.includes(k))
   const tabInfo = (k) => (ACTION_TABS[k] ? ACTION_TABS[k] : { label: cfg.labels?.[k] || TAB_DEFS[k].label, icon: TAB_DEFS[k].icon })
 
   const changeTab = (key) => {
