@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import FilterMenu from './FilterMenu.jsx'
 
 // گالری سه‌بعدیِ پوسترها — نسخه‌ی دوم، جایگزینِ نسخه‌ی قبلی (رندر WebGL/ogl
 // روی یه اطلس تکسچر از پیش‌ساخته‌شده با scripts/build-sphere-atlas.mjs).
@@ -113,7 +114,7 @@ function computeLayout(key, n, R) {
   return p
 }
 
-export default function GallerySphere({ films, onBack, onOpenFilm }) {
+function SphereScene({ films, onBack, onOpenFilm }) {
   // همون منطق قبلی: هر فیلم بدون پوستر رو کنار می‌ذاریم، و چون یه فیلم
   // می‌تونه هم نسخه‌ی فیزیکی هم دیجیتال داشته باشه (دو ردیف، یه پوستر)،
   // بر اساس آدرس پوستر یکتاسازی می‌کنیم تا تکراری توی گالری نیاد.
@@ -504,5 +505,62 @@ export default function GallerySphere({ films, onBack, onOpenFilm }) {
         </div>
       </div>
     </div>
+  )
+}
+
+
+// فیلتر گالری: حرف اول عنوان (# تا Z) و «لیست» (ژانر / کالکشن / دهه). با انتخاب هرکدام،
+// کره از نو و فقط با همان فیلم‌ها ساخته می‌شود (key باعث mount دوباره‌ی صحنه می‌شود).
+const LETTERS = ['All', '#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
+const firstLetter = (t) => {
+  const c = String(t || '').replace(/^(the|a|an)\s+/i, '').trim().charAt(0).toUpperCase()
+  return /[A-Z]/.test(c) ? c : '#'
+}
+const genresOf = (f) => (Array.isArray(f.genre) ? f.genre : String(f.genre || '').split(',')).map((g) => g.trim()).filter(Boolean)
+
+export default function GallerySphere({ films = [], onBack, onOpenFilm }) {
+  const [letter, setLetter] = useState('All')
+  const [list, setList] = useState('all')
+  const withPoster = useMemo(() => films.filter((f) => f.poster), [films])
+
+  const lists = useMemo(() => {
+    const count = (map, key) => map.set(key, (map.get(key) || 0) + 1)
+    const g = new Map(), c = new Map(), d = new Map()
+    withPoster.forEach((f) => {
+      genresOf(f).forEach((x) => count(g, x))
+      if (f.collectionName) count(c, f.collectionName)
+      if (f.year) count(d, `${Math.floor(Number(f.year) / 10) * 10}s`)
+    })
+    const opts = (map, prefix, min = 1, sortFn) =>
+      [...map.entries()].filter(([, n]) => n >= min).sort(sortFn || ((a, b) => b[1] - a[1])).map(([k, n]) => ({ value: `${prefix}:${k}`, label: `${prefix === 'g' ? 'Genre' : prefix === 'c' ? 'Collection' : 'Decade'} · ${k}`, count: n }))
+    return [{ value: 'all', label: 'All films', count: withPoster.length }, ...opts(g, 'g'), ...opts(d, 'd', 1, (a, b) => a[0].localeCompare(b[0])), ...opts(c, 'c', 2)]
+  }, [withPoster])
+
+  const letterCounts = useMemo(() => {
+    const m = new Map()
+    withPoster.forEach((f) => m.set(firstLetter(f.title), (m.get(firstLetter(f.title)) || 0) + 1))
+    return m
+  }, [withPoster])
+
+  const filtered = useMemo(() => withPoster.filter((f) => {
+    if (letter !== 'All' && firstLetter(f.title) !== letter) return false
+    if (list === 'all') return true
+    const [kind, ...rest] = list.split(':'); const val = rest.join(':')
+    if (kind === 'g') return genresOf(f).includes(val)
+    if (kind === 'c') return f.collectionName === val
+    return f.year && `${Math.floor(Number(f.year) / 10) * 10}s` === val
+  }), [withPoster, letter, list])
+
+  return (
+    <>
+      <SphereScene key={`${letter}|${list}`} films={filtered} onBack={onBack} onOpenFilm={onOpenFilm} />
+      <div className="sphere-filters">
+        <FilterMenu className="sc-menu" label="A–Z" ariaLabel="Letter" value={letter} searchable={false}
+          options={LETTERS.map((l) => ({ value: l, label: l === 'All' ? 'All letters' : l === '#' ? '0–9 / other' : l, count: l === 'All' ? undefined : letterCounts.get(l) || 0 }))}
+          onChange={setLetter} />
+        <FilterMenu className="sc-menu" label="List" ariaLabel="List" value={list} options={lists} onChange={setList} />
+        <span className="sphere-filter-count">{filtered.length} films</span>
+      </div>
+    </>
   )
 }

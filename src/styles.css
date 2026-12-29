@@ -12672,3 +12672,9 @@ body.light .sc-summary progress, body.light .sc-summary progress::-webkit-progre
 .festival-mark span { font-family: 'Playfair Display', Georgia, serif; font-weight: 700; letter-spacing: .12em; font-size: clamp(11px, 1.3vw, 18px); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .festival-mark small { font-size: 11px; opacity: .85; letter-spacing: .06em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) { .festival-mark span { font-size: 10px; letter-spacing: .06em; } .festival-mark small { font-size: 9px; } }
+
+/* فیلتر حرف/لیست گالری (پایین-وسط، بالای کره) */
+.sphere-filters { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 20; display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 16px; background: rgba(15,15,18,.78); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.12); max-width: calc(100vw - 20px); }
+.sphere-filters .filter-menu-pop { bottom: calc(100% + 6px); top: auto; }
+.sphere-filter-count { color: #cfcfd6; font-size: 12.5px; white-space: nowrap; padding: 0 6px; }
+@media (max-width: 560px) { .sphere-filters { gap: 6px; padding: 6px 8px; } .sphere-filter-count { display: none; } }
