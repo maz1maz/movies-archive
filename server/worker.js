@@ -3123,47 +3123,64 @@ async function handleFetch(request, env, ctx) {
         return json(rows, 200, { ...corsHeaders, 'Cache-Control': 'private, no-store' })
       }
 
-      if (method === 'GET' && pathname === '/api/order-list') {
-        const denied = requireAdmin()
+      // ---- فهرست سفارش: هر کاربر فقط فهرست شخصی خودش (userId) رو می‌بینه/می‌سازه/پاک می‌کنه.
+      // ردیف‌های قدیمی (userId=NULL) فقط با scope=legacy و فقط برای مدیر در دسترسن. ----
+      if (pathname === '/api/order-list' || pathname.startsWith('/api/order-list/')) {
+        const denied = requireAuth()
         if (denied) return denied
-        try {
-          const result = await db.prepare('SELECT * FROM order_list ORDER BY addedAt DESC').all()
-          return json(result.results || [], 200, corsHeaders)
-        } catch (e) {
-          return json([], 200, corsHeaders)
+        const legacy = url.searchParams.get('scope') === 'legacy'
+        if (legacy) {
+          const adminDenied = requireAdmin()
+          if (adminDenied) return adminDenied
         }
-      }
+        const noStore = { ...corsHeaders, 'Cache-Control': 'private, no-store' }
+        const ownerClause = legacy ? 'userId IS NULL' : 'userId = ?'
+        const ownerArgs = legacy ? [] : [currentUser.id]
 
-      if (method === 'POST' && pathname === '/api/order-list') {
-        const denied = requireEditAccess()
-        if (denied) return denied
-        try {
-          const body = await request.json()
-          const title = (body.title || '').trim()
-          if (!title) return json({ error: 'title is required' }, 400, corsHeaders)
-          // اگه از قبل هست دوباره اضافه نکن
-          const existing = await db.prepare('SELECT id FROM order_list WHERE LOWER(title) = ?').bind(title.toLowerCase()).first()
-          if (existing) return json({ id: existing.id, alreadyExists: true }, 200, corsHeaders)
-          const id = crypto.randomUUID()
-          await db
-            .prepare('INSERT INTO order_list (id, title, releaseDate, source, director) VALUES (?, ?, ?, ?, ?)')
-            .bind(id, title, body.releaseDate || null, body.source || null, body.director || null)
-            .run()
-          return json({ id, alreadyExists: false }, 200, corsHeaders)
-        } catch (e) {
-          return json({ error: 'Failed to add to order list' }, 500, corsHeaders)
+        if (method === 'GET' && pathname === '/api/order-list') {
+          try {
+            const result = await db
+              .prepare(`SELECT * FROM order_list WHERE ${ownerClause} ORDER BY addedAt DESC`)
+              .bind(...ownerArgs)
+              .all()
+            return json(result.results || [], 200, noStore)
+          } catch (e) {
+            return json([], 200, noStore)
+          }
         }
-      }
 
-      if (method === 'DELETE' && pathname.startsWith('/api/order-list/')) {
-        const denied = requireAdmin()
-        if (denied) return denied
-        const id = pathname.split('/').pop()
-        try {
-          await db.prepare('DELETE FROM order_list WHERE id = ?').bind(id).run()
-          return json({ ok: true }, 200, corsHeaders)
-        } catch (e) {
-          return json({ error: 'Failed to remove' }, 500, corsHeaders)
+        if (method === 'POST' && pathname === '/api/order-list') {
+          if (legacy) return json({ error: 'The legacy list is read-only' }, 405, corsHeaders)
+          try {
+            const body = await request.json()
+            const title = (body.title || '').trim()
+            if (!title) return json({ error: 'title is required' }, 400, corsHeaders)
+            // اگه از قبل تو فهرست همین کاربر هست دوباره اضافه نکن
+            const existing = await db
+              .prepare('SELECT id FROM order_list WHERE userId = ? AND LOWER(title) = ?')
+              .bind(currentUser.id, title.toLowerCase())
+              .first()
+            if (existing) return json({ id: existing.id, alreadyExists: true }, 200, noStore)
+            const id = crypto.randomUUID()
+            await db
+              .prepare('INSERT INTO order_list (id, title, releaseDate, source, director, userId) VALUES (?, ?, ?, ?, ?, ?)')
+              .bind(id, title, body.releaseDate || null, body.source || null, body.director || null, currentUser.id)
+              .run()
+            return json({ id, alreadyExists: false }, 200, noStore)
+          } catch (e) {
+            return json({ error: 'Failed to add to order list' }, 500, corsHeaders)
+          }
+        }
+
+        if (method === 'DELETE' && pathname.startsWith('/api/order-list/')) {
+          // فهرست شخصی: فقط ردیف‌های خود کاربر. فهرست قدیمی: فقط مدیر (بالا چک شده) و فقط ردیف‌های userId=NULL
+          const id = pathname.split('/').pop()
+          try {
+            await db.prepare(`DELETE FROM order_list WHERE id = ? AND ${ownerClause}`).bind(id, ...ownerArgs).run()
+            return json({ ok: true }, 200, noStore)
+          } catch (e) {
+            return json({ error: 'Failed to remove' }, 500, corsHeaders)
+          }
         }
       }
 

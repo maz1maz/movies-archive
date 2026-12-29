@@ -12,12 +12,12 @@ function formatDate(iso) {
 
 // تب «Order List» — همه‌ی عناوینی که از دکمه‌ی Order (تو Watchlists یا
 // Coming Soon اخبار سینما) اضافه شدن، این‌جا جمع می‌شن و می‌شه چاپشون کرد.
-export default function DashboardOrderListPanel() {
+export default function DashboardOrderListPanel({ legacy = false }) {
   const [items, setItems] = useState(null)
   const [error, setError] = useState('')
 
   const load = () => {
-    fetch('/api/order-list')
+    fetch(legacy ? '/api/order-list?scope=legacy' : '/api/order-list', { credentials: 'include' })
       .then((r) => r.json())
       .then((data) => setItems(Array.isArray(data) ? data : []))
       .catch(() => setItems([]))
@@ -30,7 +30,7 @@ export default function DashboardOrderListPanel() {
   const remove = async (id) => {
     setItems((prev) => prev.filter((i) => i.id !== id))
     try {
-      const res = await fetch(`/api/order-list/${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/order-list/${id}${legacy ? '?scope=legacy' : ''}`, { method: 'DELETE', credentials: 'include' })
       if (!res.ok) throw new Error()
     } catch {
       setError('Could not remove that item — try again.')
@@ -58,13 +58,13 @@ export default function DashboardOrderListPanel() {
       {items.length === 0 ? (
         <div className="stats-box">
           <span className="stats-box-sub">
-            Nothing here yet — click "Order" on any missing title in Watchlists or Cinema News → Coming Soon to add it.
+            {legacy ? 'The legacy list is empty.' : 'Nothing here yet — click "Order" on any missing title in Watchlists or Cinema News → Coming Soon to add it.'}
           </span>
         </div>
       ) : (
         <div className="stats-box order-list-print-area">
           <h3>
-            <IconSave width={16} height={16} /> Order List
+            <IconSave width={16} height={16} /> {legacy ? 'Legacy Order List (shared, before personal lists)' : 'My Order List'}
           </h3>
           <table className="order-list-table">
             <thead>

@@ -25,18 +25,19 @@
 }
 
 body.light {
-  --bg: #f5f5f7;
+  /* حالت روز: کرم گرم، کارت سفید با سایه ملایم، متن سرمه‌ای، تأکید طلایی شامپاینی */
+  --bg: #f8f3e8;
   --surface: #ffffff;
-  --surface-2: #f0f0f2;
-  --surface-3: #e5e5ea;
-  --border: #e2e2e6;
-  --border-strong: #d1d1d6;
-  --text: #1d1d1f;
-  --muted: #6e6e73;
-  --accent: #b37b18;
-  --accent-strong: #c9941f;
+  --surface-2: #f3ecdc;
+  --surface-3: #e9dfc8;
+  --border: #e3d8bf;
+  --border-strong: #cfc09b;
+  --text: #1b2236;
+  --muted: #566074;
+  --accent: #946a1c;
+  --accent-strong: #c9a24f;
   --accent-ink: #ffffff;
-  --shadow: 0 16px 36px rgba(20, 20, 30, 0.1);
+  --shadow: 0 10px 28px rgba(60, 45, 15, 0.10);
 }
 
 * {
@@ -12470,3 +12471,79 @@ body.light .sc-page .sc-tabs button[aria-pressed=true] {background:#f6d678;color
 .director-card-posters img { flex: 1 1 0; min-width: 0; height: 100%; object-fit: cover; }
 .director-card-name { font-weight: 700; font-size: 14px; }
 .director-card-count { font-size: 12px; opacity: 0.7; }
+
+/* ---------- Shopping / Management: برچسب تب‌ها روی موبایل هم دیده بشه ---------- */
+@media (max-width: 720px) {
+  .dashboard-mode-shopping .dashboard-subnav,
+  .dashboard-mode-management .dashboard-subnav,
+  .dashboard-mode-discover .dashboard-subnav {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .dashboard-mode-shopping .dashboard-tab-label,
+  .dashboard-mode-management .dashboard-tab-label,
+  .dashboard-mode-discover .dashboard-tab-label {
+    display: inline;
+    font-size: 12.5px;
+    white-space: normal;
+    text-align: left;
+  }
+  .dashboard-mode-shopping .dashboard-subnav button,
+  .dashboard-mode-management .dashboard-subnav button,
+  .dashboard-mode-discover .dashboard-subnav button {
+    flex: 1 1 44%;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .dashboard-groups button { flex: 1 1 auto; }
+}
+
+/* ---------- حالت روز: Shopping و کارت‌ها ---------- */
+body.light .sc-page .sc-film,
+body.light .sc-page .sc-summary > div,
+body.light .sc-page .sc-grid > div {
+  box-shadow: 0 2px 10px rgba(60, 45, 15, 0.07);
+}
+body.light .sc-page .sc-film[data-state],
+body.light .sc-page .sc-summary > div {
+  background: #ffffff; /* بدون پس‌زمینه‌ی رنگی گسترده؛ وضعیت فقط با نوار و نشان */
+  border-color: var(--border);
+}
+body.light .sc-page .sc-film[data-state] { border-inline-start: 5px solid var(--state); }
+body.light .sc-film[data-state=owned], body.light .sc-summary > div:first-child { --state: #1f6fd1; }
+body.light .sc-film[data-state=missing], body.light .sc-summary > div:nth-child(2) { --state: #c62f3b; }
+body.light .sc-film[data-state=review], body.light .sc-summary > div:nth-child(3) { --state: #b8860b; }
+body.light .sc-page .sc-status,
+body.light .sc-page .sc-summary b {
+  color: var(--state);
+  font-weight: 800;
+}
+body.light .sc-page .sc-status {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--state) 12%, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--state) 45%, #ffffff);
+}
+body.light .sc-page .sc-order {
+  background: #0c8f63;
+  color: #ffffff;
+  border: 1px solid #0a7a54;
+  font-weight: 800;
+}
+body.light .sc-page .sc-order:hover { background: #0a7a54; color: #ffffff; }
+body.light .sc-page button[aria-pressed=true],
+body.light .sc-page button:not(.btn):not(.sc-order):hover {
+  background: var(--accent-strong);
+  color: #1b2236;
+  border-color: var(--accent-strong);
+}
+body.light .sc-note, body.light .sc-copy small { color: var(--muted); }
+body.light .dashboard-groups button.active { background: var(--accent-strong); color: #1b2236; }
+body.light .discover-hub-card,
+body.light .director-card {
+  background: #ffffff;
+  box-shadow: 0 3px 12px rgba(60, 45, 15, 0.08);
+}
+body.light .sc-coming-card { background: #ffffff; box-shadow: 0 3px 12px rgba(60, 45, 15, 0.08); }
+body.light .folder-admin-gear { background: rgba(255, 255, 255, 0.85); color: #1b2236; border-color: var(--border-strong); }
