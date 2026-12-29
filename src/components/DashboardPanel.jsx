@@ -114,8 +114,12 @@ const HUB_SUB = {
   overview: 'Stats, charts & Wrapped', countries: 'Films by country', locations: 'Where films were shot',
   setin: 'Where stories are set', 'sc-missing': 'Blu-rays still to buy', 'sc-directors': 'Complete a director’s run',
   'sc-sets': 'Finish a collection', 'sc-gaps': 'Missing parts of your sets', orderlist: 'Your personal wish list',
+  '@shelves': 'Closets, rows & sections', '@drives': 'Hard drives & folders', duplicates: 'Find double entries',
+  loaned: 'Who has what', legacyorders: 'Old shared order list', health: 'Data quality checks',
+  discover: 'Data quality & cleanup', trash: 'Restore deleted films', audit: 'Who changed what',
+  export: 'Backup & export', apiusage: 'OMDb / TMDB usage', roadmap: 'What’s planned',
 }
-function InsightsHub({ tabs, films = [], tabInfo, onOpen }) {
+function InsightsHub({ tabs, sections, films = [], tabInfo, onOpen }) {
   const covers = useMemo(() => {
     const ranked = films.filter((f) => f.poster).sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0)).map((f) => f.poster)
     return Object.fromEntries(tabs.map((k, idx) => {
@@ -127,26 +131,36 @@ function InsightsHub({ tabs, films = [], tabInfo, onOpen }) {
       return [k, out]
     }))
   }, [films, tabs])
-  return (
-    <div className="discover-hub-grid">
-      {tabs.map((k) => {
-        const { label, icon: Icon } = tabInfo(k)
-        return (
-          <button key={k} type="button" className="discover-hub-card" onClick={() => onOpen(k)}>
-            <span className="discover-hub-posters">
-              {[0, 1, 2].map((i) => (covers[k] || [])[i]
-                ? <img key={i} src={proxyImg(covers[k][i])} alt="" loading="eager" decoding="async" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />
-                : <i key={i} className="discover-hub-ph" aria-hidden="true" />)}
-            </span>
-            <span className="discover-hub-text">
-              <strong><Icon width={14} height={14} style={{ verticalAlign: '-2px', marginInlineEnd: 6 }} />{label}</strong>
-              <small>{HUB_SUB[k]}</small>
-            </span>
-          </button>
-        )
-      })}
-    </div>
-  )
+  const card = (k) => {
+    const { label, icon: Icon } = tabInfo(k)
+    return (
+      <button key={k} type="button" className="discover-hub-card" onClick={() => onOpen(k)}>
+        <span className="discover-hub-posters">
+          {[0, 1, 2].map((i) => (covers[k] || [])[i]
+            ? <img key={i} src={proxyImg(covers[k][i])} alt="" loading="eager" decoding="async" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />
+            : <i key={i} className="discover-hub-ph" aria-hidden="true" />)}
+        </span>
+        <span className="discover-hub-text">
+          <strong><Icon width={14} height={14} style={{ verticalAlign: '-2px', marginInlineEnd: 6 }} />{label}</strong>
+          <small>{HUB_SUB[k]}</small>
+        </span>
+      </button>
+    )
+  }
+  // Management گروه‌بندی دارد (Library / Archive Health / System)؛ Insights یک شبکه‌ی ساده
+  if (sections) {
+    return (
+      <>
+        {sections.map((g) => (
+          <section key={g.key} className="hub-section">
+            <h2 className="hub-section-label">{g.label}</h2>
+            <div className="discover-hub-grid">{g.tabs.map(card)}</div>
+          </section>
+        ))}
+      </>
+    )
+  }
+  return <div className="discover-hub-grid">{tabs.map(card)}</div>
 }
 
 export default function DashboardPanel({ mode = 'insights', initialTab, films, onBack, onOpenFilm, onOpenPerson, theme, setTheme, onFilmsChanged, isAdmin, canOrder, archivePending, retryArchive, onOpenShelves, onOpenDrives, onDiscoverNav }) {
@@ -155,7 +169,7 @@ export default function DashboardPanel({ mode = 'insights', initialTab, films, o
   const allTabs = cfg.groups ? cfg.groups.flatMap((g) => g.tabs) : cfg.tabs
   const realTabs = allTabs.filter((t) => !t.startsWith('@'))
   // Archive Insights مثل Discover و Cinema News با منوی کارت‌های تصویری شروع می‌شود (tab = null)
-  const hubMode = mode === 'insights'
+  const hubMode = mode === 'insights' || mode === 'management'
   const [tab, setTab] = useState(() => {
     if (initialTab && realTabs.includes(initialTab)) return initialTab
     if (hubMode) return null
@@ -212,7 +226,7 @@ export default function DashboardPanel({ mode = 'insights', initialTab, films, o
         <p className="dashboard-eyebrow">{cfg.eyebrow}</p>
         <h1 className="dashboard-title">{cfg.title}</h1>
         {isAdmin && mode === 'management' && <ArchiveProtection detailed={['health', 'export'].includes(tab)} />}
-        {group && groups.length > 1 && (
+        {group && groups.length > 1 && !hubMode && (
           <nav className="dashboard-groups" aria-label={`${cfg.title} groups`}>
             {groups.map((g) => (
               <button key={g.key} className={g.key === group.key ? 'active' : ''} onClick={() => changeGroup(g)}>
@@ -227,7 +241,7 @@ export default function DashboardPanel({ mode = 'insights', initialTab, films, o
           </div>
         ) : hubMode ? (
           !tab && (
-            <InsightsHub tabs={visibleTabs} films={films} tabInfo={tabInfo} onOpen={changeTab} />
+            <InsightsHub tabs={mode === 'management' ? allTabs : visibleTabs} sections={mode === 'management' ? groups : null} films={films} tabInfo={tabInfo} onOpen={changeTab} />
           )
         ) : (
         <nav className="dashboard-subnav">

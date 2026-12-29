@@ -12678,3 +12678,6 @@ body.light .sc-summary progress, body.light .sc-summary progress::-webkit-progre
 .sphere-filter-count { color: #cfcfd6; font-size: 12.5px; white-space: nowrap; padding: 0 6px; }
 @media (max-width: 1280px) { .sphere-filters { top: 68px; right: 50%; transform: translateX(50%); } }
 @media (max-width: 560px) { .sphere-filters { gap: 6px; padding: 5px 6px; } .sphere-filter-count { display: none; } }
+
+.hub-section { margin-bottom: 18px; }
+.hub-section-label { margin: 14px 2px 8px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
