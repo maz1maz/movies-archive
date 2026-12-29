@@ -3,6 +3,7 @@ import DashboardPosterCard from './DashboardPosterCard.jsx'
 import PeriodMindMap from './PeriodMindMap.jsx'
 import PeriodAccordion from './PeriodAccordion.jsx'
 import BoxOfficePanel from './BoxOfficePanel.jsx'
+import FilterMenu, { InfoTip } from './FilterMenu.jsx'
 
 // تب «Themes» — همه از ستون wikidata (Wikidata):
 // موضوع اصلی (P921)، دوره‌ی زمانی داستان (P2408)، سیاه‌وسفید (P462)،
@@ -83,10 +84,10 @@ export default function DashboardThemesPanel({ films: allFilms, onOpenFilm }) {
   const periods = useMemo(() => groupBy(withData, (f) => f.wikidata.periods), [withData])
   const bw = useMemo(() => withData.filter((f) => f.wikidata.color === 'black-and-white').sort((a, b) => (a.year || 0) - (b.year || 0)), [withData])
   const tabs = [
-    ['subjects', `Themes (${subjects.length})`],
-    ['periods', `Periods (${periods.length})`],
-    ['bw', `Black & white (${bw.length})`],
-    ['money', 'Box office'],
+    { value: 'subjects', label: 'Themes', count: subjects.length },
+    { value: 'periods', label: 'Periods', count: periods.length },
+    { value: 'bw', label: 'Black & White', count: bw.length },
+    { value: 'money', label: 'Box Office' },
   ]
 
   if (picked) {
@@ -105,17 +106,11 @@ export default function DashboardThemesPanel({ films: allFilms, onOpenFilm }) {
 
   return (
     <div className="oscars-panel">
-      <div className="card oscars-controls">
-        <p className="oscars-intro" dir="rtl">
-          {withData.length} فیلم داده‌ی Wikidata دارن. روی هر مورد کلیک کن تا فیلم‌هاش رو ببینی.
-        </p>
-        <div className="countries-map-modes">
-          {tabs.map(([key, label]) => (
-            <button key={key} className={`btn ${view === key ? '' : 'btn-ghost'}`} onClick={() => setView(key)}>
-              {label}
-            </button>
-          ))}
-        </div>
+      <div className="themes-controls">
+        <FilterMenu className="themes-menu" ariaLabel="Themes & Eras view" value={view} searchable={false} options={tabs} onChange={setView} />
+        <InfoTip text={`${withData.length} فیلم داده‌ی Wikidata دارن. روی هر مورد کلیک کن تا فیلم‌هاش رو ببینی.`}>
+          <span dir="rtl">{withData.length} فیلم داده‌ی Wikidata دارن. روی هر مورد کلیک کن تا فیلم‌هاش رو ببینی.</span>
+        </InfoTip>
       </div>
       <section>
         {view === 'periods' && (

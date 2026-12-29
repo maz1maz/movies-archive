@@ -2,11 +2,14 @@ import { useRef, useEffect, useMemo, useState } from 'react'
 import { archiveIndex, compareList, coverage, csvList, gapGroups, normalize, referenceLists } from '../utils/specialCollections.js'
 import { addToOrderList } from '../utils/orderList.js'
 import { proxyImg } from '../utils/proxyImg.js'
+import FilterMenu from './FilterMenu.jsx'
 import './specialCollections.css'
 
 const builtIns = referenceLists()
 const tabs = { missing: 'Missing Blu-ray', lists: 'List Coverage', directors: 'Director Completion', sets: 'Collection Completion', gaps: 'Collection Gaps' }
-const filters = { all:'All titles', missing:'Missing Blu-ray', physical:'Owned on Blu-ray', watched:'Watched', review:'Check match' }
+const filters = { missing:'Missing', physical:'Owned', all:'All', review:'Check Match', watched:'Watched' }
+// نام مجموعه بدون «Collection» آخرش (فقط نمایش؛ داده دست‌نخورده)
+const shortName = n => String(n||'').replace(/\s+Collection$/i,'')
 const isMissing = r => !r.film && !r.possible
 const matches = (r, filter) => {
   if (filter === 'missing') return isMissing(r)
@@ -75,8 +78,10 @@ function Order({movie,onAdded}) {
   return <button type="button" className="btn sc-order" onClick={save} disabled={!['＋ Order','Retry order'].includes(label)}>{label}</button>
 }
 
-function Results({ rows, initial = 'missing', onOpenFilm, canOrder, orders, onAdded, onSource, hideSummary = false }) {
-  const [filter, setFilter] = useState(initial)
+function Results({ rows, initial = 'missing', onOpenFilm, canOrder, orders, onAdded, onSource, hideSummary = false, filter: filterProp, onFilter, lead }) {
+  const [own, setOwn] = useState(initial)
+  const filter = filterProp ?? own
+  const setFilter = onFilter || setOwn
   const [query,setQuery] = useState('')
   const [limit,setLimit] = useState(30)
   const q = normalize(query)
@@ -85,14 +90,15 @@ function Results({ rows, initial = 'missing', onOpenFilm, canOrder, orders, onAd
   const shopping = visible.filter(m=>isMissing(m) && !ordered(m))
   return <>
     {!hideSummary && <Summary rows={rows} />}
-    <div className="sc-tools">
-      <input className="input" type="search" placeholder="Find a film or director" aria-label="Search results" value={query} onChange={e=>{setQuery(e.target.value);setLimit(30)}} />
-      <select className="input" aria-label="Ownership" value={filter} onChange={e=>{setFilter(e.target.value);setLimit(30)}}>
-        {Object.entries(filters).map(([id,text])=><option key={id} value={id}>{text}</option>)}
-      </select>
+    <div className="sc-tools sc-filters">
+      {lead}
+      <FilterMenu className="sc-menu" label="Status" ariaLabel="Status" value={filter} searchable={false}
+        options={Object.entries(filters).map(([id,text])=>({value:id,label:text,count:rows.filter(r=>matches(r,id)).length}))}
+        onChange={v=>{setFilter(v);setLimit(30)}} />
+      <input className="input sc-search" type="search" placeholder="Find a film or director" aria-label="Search results" value={query} onChange={e=>{setQuery(e.target.value);setLimit(30)}} />
       {canOrder && shopping.length>0 && <button className="btn btn-ghost" disabled={!orders} onClick={()=>exportOrders(shopping)}>Excel ({shopping.length})</button>}
       {canOrder && !orders && <small>Order list unavailable or loading</small>}
-      <small>{visible.length} titles</small>
+      <small className="sc-count">{visible.length} titles</small>
     </div>
     {filter === 'missing' && <p className="sc-note">No Blu-ray match by title and year. Check alternate titles before ordering.</p>}
     {filter === 'review' && <p className="sc-note">The title matches, but its year differs or is unknown. These titles are excluded from Missing.</p>}
@@ -152,15 +158,15 @@ function RemoteList({ index, director, ...actions }) {
       {director && <button type="submit" className="btn btn-primary" disabled={!query.trim()}>Check credits</button>}
     </form>
     {!picked ? <>
-      <div className="sc-grid">{hits.slice(0,limit).map(([id,label])=><button key={id} onClick={()=>choose({id,label})}>{label} <span>→</span></button>)}</div>
+      <div className="sc-grid sc-grid-cards">{hits.slice(0,limit).map(([id,label])=>{const text=director?label:shortName(label);return <button key={id} title={text} onClick={()=>choose({id,label})}><span className="sc-grid-label">{text}</span><span className="sc-grid-arrow" aria-hidden="true">→</span></button>})}</div>
       {!hits.length && <p className="sc-note">No matching entries in your Blu-ray archive.</p>}
       {hits.length>limit && <button className="btn btn-ghost" onClick={()=>setLimit(limit+24)}>Show more</button>}
     </> : <>
       <button className="btn btn-ghost" onClick={()=>choose(null)}>← Results</button>
-      <h2>{data?.person?.name || data?.name || picked.label}</h2>
+      <h2 className="sc-heading">{director ? (data?.person?.name || data?.name || picked.label) : shortName(data?.name || picked.label)}</h2>
       {failed ? <button className="btn btn-ghost" onClick={()=>choose({...picked})}>TMDB unavailable · Retry</button>
         : !data ? <p role="status">Checking TMDB…</p>
-        : data.choices?.length ? <div className="sc-grid">{data.choices.map(p=><button key={p.id} onClick={()=>choose({...picked,person:String(p.id)})}>{p.name} · {p.known || p.id}</button>)}</div>
+        : data.choices?.length ? <div className="sc-grid sc-grid-cards">{data.choices.map(p=>{const t=p.name+' · '+(p.known || p.id);return <button key={p.id} title={t} onClick={()=>choose({...picked,person:String(p.id)})}><span className="sc-grid-label">{t}</span><span className="sc-grid-arrow" aria-hidden="true">→</span></button>})}</div>
         : rows.length ? <Results rows={rows} initial="all" {...actions} /> : <p className="sc-note">No released credits found. Coverage unknown.</p>}
     </>}
   </>
@@ -176,19 +182,20 @@ function Gaps({rows,index,...actions}) {
       <button className="btn btn-ghost" key={k} aria-pressed={dimension===k} onClick={()=>{setDimension(k);setSelected('')}}>{v}</button>)}</div>
     {dimension==='countries' && !groups.length ? <>
       <p className="sc-note">Fewest titles in your Blu-ray archive by production country. Import a CSV with Country in List Coverage to compare against a reference.</p>
-      <div className="sc-grid">{index.countries.map(([country,count])=><div key={country}>{country} <span>{count} titles</span></div>)}</div>
+      <div className="sc-grid sc-grid-cards">{index.countries.map(([country,count])=><div key={country} title={country}><span className="sc-grid-label">{country}</span><span className="sc-grid-meta">{count} titles</span></div>)}</div>
     </> : <>
       <p className="sc-note">Lowest coverage first. Only reference films with a known {dimension==='countries'?'country':dimension==='genres'?'genre':'year'} are counted.</p>
-      <div className="sc-grid">{groups.map(g=><button key={g.label} aria-pressed={g===current} onClick={()=>setSelected(g.label)}>
-        <strong>{g.label}</strong> <span>{g.owned}/{g.total} · {g.percent}%</span>
+      <div className="sc-grid sc-grid-cards">{groups.map(g=><button key={g.label} title={g.label} aria-pressed={g===current} onClick={()=>setSelected(g.label)}>
+        <span className="sc-grid-label">{g.label}</span><span className="sc-grid-meta">{g.owned}/{g.total} · {g.percent}%</span>
       </button>)}</div>
-      {current && <><h2>{current.label}</h2><Results key={selected} rows={current.items} initial="missing" {...actions} /></>}
+      {current && <><h2 className="sc-heading">{current.label}</h2><Results key={selected} rows={current.items} initial="missing" {...actions} /></>}
     </>}
   </>
 }
 
 export default function SpecialCollections({ films, initialTab, onBack, onOpenFilm, canOrder, pending, retry, embedded = false, initialList, onSwitchTab }) {
-  const [tab,setTab] = useState(initialTab || 'missing')
+  const [tab,setTab] = useState(initialTab === 'lists' ? 'missing' : (initialTab || 'missing'))
+  const [status,setStatus] = useState('missing')
   const [list,setList] = useState(initialList || 'all')
   const [custom,setCustom] = useState(null)
   const [fileError,setFileError] = useState('')
@@ -209,8 +216,7 @@ export default function SpecialCollections({ films, initialTab, onBack, onOpenFi
   const actions = {onOpenFilm,canOrder,orders,onAdded:m=>setOrders(prev=>new Set(prev).add(orderKey(m)))}
   const onSource = label => {
     // داخل Shopping تب بیرونی هم باید List Coverage بشه، نه فقط state داخلی
-    if (onSwitchTab) onSwitchTab('sc-lists', label)
-    else {setList(label);setTab('lists')}
+    setList(label);setTab('missing')
     window.scrollTo(0,0)
   }
   const importList = async e => {
@@ -223,8 +229,8 @@ export default function SpecialCollections({ films, initialTab, onBack, onOpenFi
       setCustom(next); setList(next.group+' · '+next.label); setFileError('')
     } catch(error) { setFileError(error.message) }
   }
-  return <main className="dashboard-panel sc-page"><div className="container">
-    {/* embedded: داخل Management → Shopping؛ تب انتخاب‌شده از بیرون میاد و هدر/ناوبری تکراری نیست */}
+  const body = <>
+    {/* embedded: داخل Shopping؛ تب انتخاب‌شده از بیرون میاد و هدر/ناوبری تکراری نیست */}
     {!embedded && <button className="btn btn-ghost" onClick={onBack}>← Back</button>}
     {!embedded && <p className="dashboard-eyebrow">Blu-ray only · {lists.length} reference lists</p>}
     {!embedded && <h1 className="dashboard-title">Special Collections</h1>}
@@ -233,20 +239,18 @@ export default function SpecialCollections({ films, initialTab, onBack, onOpenFi
     {pending ? <p role="status">Loading the archive…</p> : !films.length ?
       <button className="btn btn-ghost" onClick={retry}>Archive unavailable · Retry</button> :
       tab==='directors'||tab==='sets' ? <RemoteList key={tab} director={tab==='directors'} index={index} {...actions}/> : <>
-        {tab==='lists' && <div className="sc-tools">
-          <select aria-label="Reference list" className="input" value={list} onChange={e=>setList(e.target.value)}>
-            <option value="all">All reference lists</option>
-            {lists.map(l=><option value={l.group+' · '+l.label} key={l.group+l.label}>{l.group} · {l.label}</option>)}
-          </select>
-          <label className="btn btn-ghost sc-upload">Import CSV<input type="file" accept=".csv" onChange={importList}/></label>
-          {custom && <button className="btn btn-ghost" onClick={()=>{setCustom(null);setList('all')}}>Clear CSV</button>}
-        </div>}
-        {tab==='lists' && <p className="sc-note">Local comparison only. CSV needs Title or Name and Year. Optional columns include IMDb ID, Director, Genre and Country. Leaving this page clears the file.</p>}
         {fileError && <p role="alert">{fileError}</p>}
         {tab==='gaps' ? <Gaps rows={all} index={index} {...actions}/> : <>
-          <p className="sc-note">{tab==='missing' ? 'Ranked by number of lists. Select a list badge to see its coverage. ' : ''}Genre and craft picks are Cinefilm selections. Oscar years refer to ceremonies. Matches use IMDb ID or title and year.</p>
-          <Results key={tab+(tab==='lists'?list:'')} rows={tab==='missing'?all:rows} initial='missing' onSource={tab==='missing'?onSource:null} {...actions}/>
+          <Results key={tab+list} rows={rows} initial='missing' filter={status} onFilter={setStatus} onSource={onSource} {...actions}
+            lead={<>
+              <FilterMenu className="sc-menu sc-menu-list" label="List" ariaLabel="Reference list" value={list} searchable align="left" onChange={setList}
+                options={[{value:'all',label:'All Lists'},...lists.map(l=>({value:l.group+' · '+l.label,label:l.group+' · '+l.label}))]} />
+              <label className="btn btn-ghost sc-upload">Import CSV<input type="file" accept=".csv" onChange={importList}/></label>
+              {custom && <button className="btn btn-ghost" onClick={()=>{setCustom(null);setList('all')}}>Clear CSV</button>}
+            </>} />
+          <p className="sc-note">Ranked by number of lists. Pick a list badge to filter by it. CSV import is local only (Title or Name and Year; optional IMDb ID, Director, Genre, Country). Matches use IMDb ID or title and year.</p>
         </>}
       </>}
-  </div></main>
+  </>
+  return embedded ? <div className="sc-page sc-embedded">{body}</div> : <main className="dashboard-panel sc-page"><div className="container">{body}</div></main>
 }
