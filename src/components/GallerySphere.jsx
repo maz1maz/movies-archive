@@ -190,7 +190,10 @@ function SphereScene({ films, onBack, onOpenFilm }) {
     const R = Math.max(170, Math.min(Math.min(w, h) * 0.46, 480))
     dims.current = { R, w, h }
     tgt.current = computeLayout(layout, n, R)
-    setTileW(Math.round(Math.max(30, Math.min(R * 0.172, 74))))
+    // وقتی فیلتر فیلم‌ها را کم می‌کند، کره خالی/تنک نشود: اندازه‌ی پوستر با √(تعداد) بزرگ می‌شود
+    // تا پوشش سطح کره همان حالتِ ۲۶۰ پوستر بماند (سقف: ۱۴۰px یا ۳۸٪ شعاع)
+    const fill = Math.sqrt(MAX_POSTERS / Math.max(n, 1))
+    setTileW(Math.round(Math.max(30, Math.min(R * 0.172 * Math.max(1, fill), Math.min(R * 0.38, 140)))))
     if (!inited.current) {
       inited.current = true
       // شروع از حالت «منفجرشده» بیرون از دید، تا آرشیو موقع لود انگار
