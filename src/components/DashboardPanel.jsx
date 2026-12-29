@@ -70,7 +70,7 @@ const MODES = {
   // Shopping جدا نیست؛ تب‌هایش بعد از Set In در همین ردیف می‌آیند (فقط برای کاربرهای واردشده)
   insights: { eyebrow: 'Archive', title: 'Archive Insights', tabs: ['overview', 'countries', 'locations', 'setin', 'sc-missing', 'sc-directors', 'sc-sets', 'sc-gaps', 'orderlist'], labels: { countries: 'Countries' }, orderTabs: ['sc-missing', 'sc-directors', 'sc-sets', 'sc-gaps', 'orderlist'] },
   // دنیای سینما (کارت‌های Discover Cinema به یکی از این تب‌ها می‌رن)
-  discover: { eyebrow: 'Explore', title: 'Discover Cinema', tabs: ['oscars', 'genretops', 'crafts', 'countries', 'directors', 'recommend', 'watchlists', 'followed', 'collections', 'themes'], labels: { countries: 'World Cinema' } },
+  discover: { eyebrow: 'Explore', title: 'Discover Cinema', tabs: ['oscars', 'genretops', 'crafts', 'directors', 'recommend', 'watchlists', 'followed', 'collections', 'themes'], labels: {} },
   // خرید و تکمیل بلوری — برای همه‌ی کاربرهای واردشده؛ هر کاربر فهرست سفارش شخصی خودش رو داره
   shopping: { eyebrow: 'Blu-ray only', title: 'Shopping', tabs: ['sc-missing', 'sc-directors', 'sc-sets', 'sc-gaps', 'orderlist'] },
   // مدیریت آرشیو — فقط مدیر
@@ -87,7 +87,7 @@ const MODES = {
 // منوی یکپارچه‌ی Discover Cinema — همه‌ی ۱۲ بخش از هر صفحه‌ی Discover در دسترسه
 export const DISCOVER_ITEMS = [
   ['year', 'The Year in Film'], ['movements', 'Movements & Cult'], ['oscars', 'Awards & Oscars'],
-  ['genretops', 'Best by Genre'], ['crafts', 'Best by Craft'], ['countries', 'World Cinema'],
+  ['genretops', 'Best by Genre'], ['crafts', 'Best by Craft'],
   ['directors', 'Directors'], ['recommend', 'What to Watch'], ['watchlists', 'Watchlists'],
   ['followed', 'People I Follow'], ['collections', 'Collections'], ['themes', 'Themes & Eras'],
 ]
