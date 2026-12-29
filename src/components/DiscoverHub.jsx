@@ -1,0 +1,84 @@
+import { useMemo } from 'react'
+import { proxyImg } from '../utils/proxyImg.js'
+
+// صفحه‌ی «Discover Cinema»: کارت‌های تصویری (پوستر) به‌جای ردیف تب
+const CARDS = [
+  { key: 'year', title: 'The Year in Film', sub: 'Best of each year' },
+  { key: 'movements', title: 'Movements & Cult', sub: 'New waves, cult & avant-garde' },
+  { key: 'oscars', title: 'Awards & Oscars', sub: 'Winners & nominees' },
+  { key: 'genretops', title: 'Best by Genre', sub: 'Top films per genre' },
+  { key: 'crafts', title: 'Best by Craft', sub: 'Cinematography, music, editing…' },
+  { key: 'countries', title: 'World Cinema', sub: 'Films by country' },
+  { key: 'directors', title: 'Directors', sub: 'Browse filmographies' },
+  { key: 'recommend', title: 'What to Watch', sub: 'Tonight’s pick' },
+  { key: 'watchlists', title: 'Watchlists', sub: 'Saved for later' },
+  { key: 'followed', title: 'People I Follow', sub: 'Directors & actors' },
+  { key: 'collections', title: 'Collections', sub: 'Bond, Batman & other series' },
+  { key: 'themes', title: 'Themes & Eras', sub: 'Subjects, periods, black & white' },
+]
+
+const rating = (f) => Number(f.rating) || 0
+const pickers = {
+  year: (f) => Number(f.year) >= 1990,
+  movements: (f) => f.cinematicMovement || f.cultClassic,
+  oscars: (f) => /oscar|academy/i.test(JSON.stringify(f.festivalAwards || '')),
+  genretops: () => true,
+  crafts: (f) => f.cinematicMovement || rating(f) >= 8,
+  countries: (f) => f.country && !/usa|united states/i.test(f.country),
+  directors: () => true,
+  recommend: (f) => !f.watched,
+  watchlists: (f) => f.watchlisted,
+  followed: () => true,
+  collections: (f) => f.collectionName,
+  themes: (f) => f.wikidata && Object.keys(f.wikidata).length,
+}
+
+export default function DiscoverHub({ films = [], onBack, onOpen }) {
+  const covers = useMemo(() => {
+    const withPoster = films.filter((f) => f.poster).sort((a, b) => rating(b) - rating(a) || String(a.title).localeCompare(String(b.title)))
+    const used = new Set()
+    const out = {}
+    CARDS.forEach((c) => {
+      const test = pickers[c.key] || (() => true)
+      const chosen = []
+      for (const f of withPoster) {
+        if (chosen.length >= 3) break
+        const id = f.imdbId || f.id
+        if (used.has(id) || !test(f)) continue
+        used.add(id)
+        chosen.push(f.poster)
+      }
+      for (const f of withPoster) {
+        if (chosen.length >= 3) break
+        const id = f.imdbId || f.id
+        if (used.has(id)) continue
+        used.add(id)
+        chosen.push(f.poster)
+      }
+      out[c.key] = chosen
+    })
+    return out
+  }, [films])
+  return (
+    <main className="dashboard-panel discover-hub">
+      <div className="container">
+        <button className="btn btn-ghost" onClick={onBack}>← Back</button>
+        <p className="dashboard-eyebrow">Explore</p>
+        <h1 className="dashboard-title">Discover Cinema</h1>
+        <div className="discover-hub-grid">
+          {CARDS.map((c) => (
+            <button key={c.key} type="button" className="discover-hub-card" onClick={() => onOpen(c.key)}>
+              <span className="discover-hub-posters">
+                {(covers[c.key] || []).map((p, i) => <img key={i} src={proxyImg(p)} alt="" loading="lazy" />)}
+              </span>
+              <span className="discover-hub-text">
+                <strong>{c.title}</strong>
+                <small>{c.sub}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </main>
+  )
+}

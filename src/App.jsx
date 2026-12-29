@@ -37,7 +37,8 @@ const DriveBrowserModal = lazy(() => import('./components/DriveBrowserModal.jsx'
 const PhotoScanModal = lazy(() => import('./components/PhotoScanModal.jsx'))
 const TextAddModal = lazy(() => import('./components/TextAddModal.jsx'))
 const CinemaNewsPage = lazy(() => import('./components/CinemaNewsPage.jsx'))
-const SpecialCollections = lazy(() => import('./components/SpecialCollections.jsx'))
+const SpecialCollectionsPage = lazy(() => import('./components/SpecialCollectionsPage.jsx'))
+const DiscoverHub = lazy(() => import('./components/DiscoverHub.jsx'))
 const DiscoverPanel = lazy(() => import('./components/DashboardDiscoverPanel.jsx'))
 
 export default function App() {
@@ -47,7 +48,8 @@ export default function App() {
   // چندتا فیلم داره» توی PersonModal، چون films (بالا) بسته به فیلترهای
   // فعلی کاربر (دهه، حرف الفبا، ژانر و...) محدود می‌شه و فیلموگرافی ناقص
   // نشون می‌ده.
-  const [specialStart,setSpecialStart] = useState(null)
+  const [discoverTab, setDiscoverTab] = useState(null) // تب انتخاب‌شده از Discover Cinema
+  const [managementTab, setManagementTab] = useState(null) // تب شروع Management (مثلاً export)
   const [archivePending,setArchivePending] = useState(true)
   const [allFilmsUnfiltered, setAllFilmsUnfiltered] = useState([])
   // شمارش کارت‌های صفحه‌ی اصلی (Blu-ray Movies, Digital Series, ...) — از
@@ -1150,14 +1152,15 @@ export default function App() {
             onSelectPhysical={() => changeSection('physical')}
             onSelectPhysicalSeries={() => changeSection('physical-series')}
             onSelectDigitalType={(type) => changeSection(type === 'series' ? 'digital-series' : 'digital-movie')}
-            onSelectSpecialCollections={() => {setSpecialStart(null); changeSection('special-collections')}}
+            onSelectSpecialCollections={() => changeSection('special-collections')}
             onOpenBookshelf={() => setShowLocationBrowser('wall')}
             onOpenDriveBrowser={() => setShowDriveBrowser(true)}
-            onSelectDashboard={() => changeSection('dashboard')}
+            onSelectInsights={() => changeSection('insights')}
+            onSelectDiscover={() => changeSection('discover')}
+            onSelectManagement={() => { setManagementTab(null); changeSection('management') }}
+            isAdmin={isAdmin}
             onSelectGallery={() => changeSection('gallery')}
             onSelectCinemaNews={() => changeSection('cinema-news')}
-            onSelectYearInFilm={() => changeSection('year-in-film')}
-            onSelectMovements={() => changeSection('movements')}
           />
           {selected && (
             <FilmModal
@@ -1198,18 +1201,27 @@ export default function App() {
             />
           )}
         </>
-      ) : ['special-collections','year-in-film','movements'].includes(section) ? (
+      ) : section === 'special-collections' ? (
+        <Suspense fallback={<div className="status">Loading...</div>}>
+          <SpecialCollectionsPage onBack={() => changeSection(null)} />
+        </Suspense>
+      ) : section === 'discover' ? (
+        <Suspense fallback={<div className="status">Loading…</div>}>
+          <DiscoverHub
+            films={allFilmsUnfiltered}
+            onBack={() => changeSection(null)}
+            onOpen={(key) => {
+              if (key === 'year') return changeSection('year-in-film')
+              if (key === 'movements') return changeSection('movements')
+              setDiscoverTab(key)
+              changeSection('discover-view')
+            }}
+          />
+        </Suspense>
+      ) : ['year-in-film','movements'].includes(section) ? (
         <>
-          {section === 'special-collections' ? (
-            <Suspense fallback={<div className="status">Loading...</div>}>
-              <SpecialCollections films={allFilmsUnfiltered} initialTab={specialStart}
-                onBack={()=>changeSection(specialStart?'dashboard':null)} onOpenFilm={setSelected}
-                canOrder={!isViewer && !isGuest} pending={archivePending && !allFilmsUnfiltered.length}
-                retry={loadAllFilmsUnfiltered} />
-            </Suspense>
-          ) : (
           <div className="discover-page">
-            <button type="button" className="btn discover-page-back" onClick={() => changeSection(null)}>
+            <button type="button" className="btn discover-page-back" onClick={() => changeSection('discover')}>
               ← Back
             </button>
             <Suspense fallback={<div className="status">Loading…</div>}>
@@ -1221,7 +1233,6 @@ export default function App() {
               />
             </Suspense>
           </div>
-          )}
           {selected && (
             <FilmModal
               film={selected}
@@ -1318,12 +1329,19 @@ export default function App() {
             />
           )}
         </>
-      ) : section === 'dashboard' ? (
+      ) : ['dashboard', 'insights', 'discover-view', 'management'].includes(section) ? (
         <>
           <DashboardPanel
-            onSpecial={(tab)=>{setSpecialStart(tab);changeSection('special-collections')}}
+            key={section}
+            mode={section === 'discover-view' ? 'discover' : section === 'management' ? 'management' : 'insights'}
+            initialTab={section === 'discover-view' ? discoverTab : section === 'management' ? managementTab : undefined}
+            canOrder={!isViewer && !isGuest}
+            archivePending={archivePending}
+            retryArchive={loadAllFilmsUnfiltered}
+            onOpenShelves={() => setShowLocationBrowser('section')}
+            onOpenDrives={() => setShowDriveBrowser(true)}
             films={allFilmsUnfiltered}
-            onBack={() => changeSection(null)}
+            onBack={() => changeSection(section === 'discover-view' ? 'discover' : null)}
             onOpenFilm={(film) => setSelected(film)}
             onOpenPerson={(name) => setSelectedPerson(name)}
             theme={theme}
@@ -1423,10 +1441,8 @@ export default function App() {
         onOpenExport={() => {
           // به‌جای مودال جدای Export که تکراری بود، مستقیم می‌بره به تب
           // «Export & Backup» توی داشبورد — تنها جایی که خروجی‌ها ازونجا گرفته می‌شن.
-          try {
-            window.localStorage.setItem('cinefilm-dashboard-last-tab', 'export')
-          } catch {}
-          changeSection('dashboard')
+          setManagementTab('export')
+          changeSection('management')
         }}
         onOpenLocationBrowser={() => setShowLocationBrowser('section')}
         onOpenDriveBrowser={() => setShowDriveBrowser(true)}
@@ -1684,7 +1700,7 @@ export default function App() {
       {/* داشبورد، Year in Film، Gallery و Cinema News فرم ویرایش خودشون رو
           نداشتن؛ دکمه‌ی Edit کارت فیلم اونجا کاری نمی‌کرد و فرم بعداً تو صفحه‌ی
           کارت‌ها باز می‌شد. */}
-      {editing && ['dashboard', 'year-in-film', 'movements', 'gallery', 'cinema-news', 'special-collections'].includes(section) && (
+      {editing && ['dashboard', 'insights', 'discover', 'discover-view', 'management', 'year-in-film', 'movements', 'gallery', 'cinema-news', 'special-collections'].includes(section) && (
         <EditModal
           film={editing}
           onClose={() => setEditing(null)}
@@ -1694,7 +1710,7 @@ export default function App() {
           onDelete={handleDeleteFilm}
         />
       )}
-      {loanFilm && ['dashboard', 'year-in-film', 'movements', 'gallery', 'cinema-news', 'special-collections'].includes(section) && (
+      {loanFilm && ['dashboard', 'insights', 'discover', 'discover-view', 'management', 'year-in-film', 'movements', 'gallery', 'cinema-news', 'special-collections'].includes(section) && (
         <LoanModal film={loanFilm} onClose={() => setLoanFilm(null)} onSaveLoan={(id, patch) => handleSaveFilm(id, patch)} />
       )}
 

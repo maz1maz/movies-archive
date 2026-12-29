@@ -1,6 +1,6 @@
 import { proxyImg } from '../utils/proxyImg.js'
 import { useMemo, useState } from 'react'
-import { IconLayers, IconTV, IconBarChart, IconDisc, IconStar, IconFilm, IconSearch, IconClose, IconSparkles, IconNewspaper, IconChevronRight, IconTrophy, IconMasks } from './icons.jsx'
+import { IconLayers, IconTV, IconBarChart, IconDisc, IconStar, IconFilm, IconSearch, IconClose, IconSparkles, IconNewspaper, IconChevronRight, IconTrophy, IconMasks, IconGear } from './icons.jsx'
 import PosterCollage from './PosterCollage.jsx'
 
 function escapeRegex(s) {
@@ -53,11 +53,12 @@ export default function FolderNav({
   onSelectSpecialCollections,
   onOpenBookshelf,
   onOpenDriveBrowser,
-  onSelectDashboard,
+  onSelectInsights,
+  onSelectDiscover,
+  onSelectManagement,
+  isAdmin,
   onSelectGallery,
   onSelectCinemaNews,
-  onSelectYearInFilm,
-  onSelectMovements,
   counts,
   posters,
   allFilms,
@@ -109,6 +110,11 @@ export default function FolderNav({
       <span className="stage-curtain" aria-hidden="true" />
       <PosterCollage posters={posters} />
       <div className="folder-nav-content">
+        {isAdmin && (
+          <button type="button" className="folder-admin-gear" onClick={onSelectManagement} title="Management (owner only)" aria-label="Management">
+            <IconGear width={20} height={20} />
+          </button>
+        )}
         <div className="marquee-band">
           <div className="marquee-brand">
             <img src="/logo.png" alt="Cinefilm Archive" className="folder-nav-logo reveal-item reveal-1" />
@@ -182,6 +188,7 @@ export default function FolderNav({
 
           {!searching && (
             <div className={browseOpen ? 'folder-grid folder-grid-open' : 'folder-grid folder-grid-collapsed'}>
+              <div className="folder-section-label">Library</div>
                 <button className="folder-card folder-card-physical reveal-item reveal-4" onClick={onSelectPhysical}>
                 <span className="folder-icon">
                   <IconDisc width={32} height={32} />
@@ -222,23 +229,24 @@ export default function FolderNav({
                 </span>
                 <IconChevronRight width={18} height={18} className="folder-card-chevron" />
               </button>
+              <div className="folder-section-label">Explore</div>
               <button className="folder-card reveal-item reveal-8" onClick={onSelectSpecialCollections}>
                 <span className="folder-icon">
                   <IconStar width={32} height={32} />
                 </span>
                 <span className="folder-card-text">
                   <h2>Special Collections</h2>
-                  <p>Lists / Directors / Missing films</p>
+                  <p>Special editions · coming soon</p>
                 </span>
                 <IconChevronRight width={18} height={18} className="folder-card-chevron" />
               </button>
-              <button className="folder-card reveal-item reveal-9" onClick={onSelectDashboard}>
+              <button className="folder-card reveal-item reveal-9" onClick={onSelectDiscover}>
                 <span className="folder-icon">
-                  <IconBarChart width={32} height={32} />
+                  <IconFilm width={32} height={32} />
                 </span>
                 <span className="folder-card-text">
-                  <h2>Dashboard</h2>
-                  <p>Info &amp; Statistics</p>
+                  <h2>Discover Cinema</h2>
+                  <p>Years, movements, awards &amp; more</p>
                 </span>
                 <IconChevronRight width={18} height={18} className="folder-card-chevron" />
               </button>
@@ -262,23 +270,13 @@ export default function FolderNav({
                 </span>
                 <IconChevronRight width={18} height={18} className="folder-card-chevron" />
               </button>
-              <button className="folder-card reveal-item reveal-9" onClick={onSelectYearInFilm}>
+              <button className="folder-card folder-card-wide reveal-item reveal-9" onClick={onSelectInsights}>
                 <span className="folder-icon">
-                  <IconTrophy width={32} height={32} />
+                  <IconBarChart width={32} height={32} />
                 </span>
                 <span className="folder-card-text">
-                  <h2>The Year in Film</h2>
-                  <p>Best of each year &amp; what to order</p>
-                </span>
-                <IconChevronRight width={18} height={18} className="folder-card-chevron" />
-              </button>
-              <button className="folder-card reveal-item reveal-9" onClick={onSelectMovements}>
-                <span className="folder-icon">
-                  <IconMasks width={32} height={32} />
-                </span>
-                <span className="folder-card-text">
-                  <h2>Movements &amp; Cult</h2>
-                  <p>New waves, cult &amp; avant-garde</p>
+                  <h2>Archive Insights</h2>
+                  <p>Stats, charts &amp; world map</p>
                 </span>
                 <IconChevronRight width={18} height={18} className="folder-card-chevron" />
               </button>

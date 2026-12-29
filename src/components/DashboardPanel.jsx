@@ -1,7 +1,7 @@
 import ArchiveProtection from './ArchiveProtection.jsx'
 import { lazy, Suspense, useState } from 'react'
 import DashboardOverview from './DashboardOverview.jsx'
-import { IconBarChart, IconTrophy, IconMasks, IconSun, IconMoon, IconSave, IconDice, IconClapper, IconBookshelf, IconLayers, IconHandshake, IconSparkles, IconCheck, IconDocument, IconUser, IconGlobe } from './icons.jsx'
+import { IconBarChart, IconTrophy, IconMasks, IconSun, IconMoon, IconSave, IconDice, IconClapper, IconBookshelf, IconLayers, IconHandshake, IconSparkles, IconCheck, IconDocument, IconUser, IconGlobe, IconStar, IconGear } from './icons.jsx'
 
 // Lazy: می‌کشه d3-geo/topojson-client/world-atlas/i18n-iso-countries رو تو
 // باندل که فقط برای رسم نقشه‌ی کشورها لازمن — کدسپلیت می‌کنیم تا این حجم
@@ -26,45 +26,97 @@ const DashboardFollowedPanel = lazy(() => import('./DashboardFollowedPanel.jsx')
 const DashboardCollectionsPanel = lazy(() => import('./DashboardCollectionsPanel.jsx'))
 const DashboardWrappedPanel = lazy(() => import('./DashboardWrappedPanel.jsx'))
 const DashboardDiscoverPanel = lazy(() => import('./DashboardDiscoverPanel.jsx'))
+const SpecialCollections = lazy(() => import('./SpecialCollections.jsx'))
+const DirectorsBrowse = lazy(() => import('./DirectorsBrowse.jsx'))
 
-const TABS = [
-  { key: 'overview', label: 'Overview', icon: IconBarChart },
-  { key: 'wrapped', label: 'Wrapped', icon: IconSparkles },
-  { key: 'oscars', label: 'Oscars', icon: IconTrophy },
-  { key: 'genretops', label: 'Genre Tops', icon: IconMasks },
-  { key: 'countries', label: 'Countries', icon: IconGlobe },
-  { key: 'themes', label: 'Themes', icon: IconMasks },
-  { key: 'crafts', label: 'Crafts', icon: IconClapper },
-  { key: 'watchlists', label: 'Watchlists', icon: IconBookshelf },
-  { key: 'followed', label: 'Following', icon: IconUser },
-  { key: 'collections', label: 'Collections', icon: IconLayers },
-  { key: 'health', label: 'DB Health', icon: IconCheck },
-  { key: 'audit', label: 'Audit Trail', icon: IconDocument },
-  { key: 'apiusage', label: 'API Usage', icon: IconBarChart },
-  { key: 'duplicates', label: 'Duplicates', icon: IconLayers },
-  { key: 'loaned', label: 'Loaned Out', icon: IconHandshake },
-  { key: 'orderlist', label: 'Order List', icon: IconSave },
-  { key: 'recommend', label: 'Tonight', icon: IconDice },
-  { key: 'discover', label: 'Discover', icon: IconSparkles },
-  { key: 'export', label: 'Export & Backup', icon: IconSave },
-  { key: 'roadmap', label: 'Roadmap', icon: IconSparkles },
-]
+// همه‌ی تب‌ها (کلید، برچسب پیش‌فرض، آیکون). هر mode زیرمجموعه و برچسب خودش رو داره.
+const TAB_DEFS = {
+  overview: { label: 'Overview', icon: IconBarChart },
+  wrapped: { label: 'Wrapped', icon: IconSparkles },
+  oscars: { label: 'Awards & Oscars', icon: IconTrophy },
+  genretops: { label: 'Best by Genre', icon: IconMasks },
+  countries: { label: 'World Cinema', icon: IconGlobe },
+  themes: { label: 'Themes & Eras', icon: IconMasks },
+  crafts: { label: 'Best by Craft', icon: IconClapper },
+  directors: { label: 'Directors', icon: IconUser },
+  watchlists: { label: 'Watchlists', icon: IconBookshelf },
+  followed: { label: 'People I Follow', icon: IconUser },
+  collections: { label: 'Collections', icon: IconLayers },
+  recommend: { label: 'What to Watch', icon: IconDice },
+  health: { label: 'DB Health', icon: IconCheck },
+  discover: { label: 'Data Quality', icon: IconSparkles },
+  trash: { label: 'Trash', icon: IconDocument },
+  audit: { label: 'Audit Trail', icon: IconDocument },
+  export: { label: 'Backup & Export', icon: IconSave },
+  apiusage: { label: 'API Usage', icon: IconBarChart },
+  roadmap: { label: 'Roadmap', icon: IconSparkles },
+  duplicates: { label: 'Duplicates', icon: IconLayers },
+  loaned: { label: 'Loaned Out', icon: IconHandshake },
+  orderlist: { label: 'Order List', icon: IconSave },
+  'sc-missing': { label: 'Missing Blu-ray', icon: IconStar },
+  'sc-lists': { label: 'List Coverage', icon: IconStar },
+  'sc-directors': { label: 'Director Completion', icon: IconStar },
+  'sc-sets': { label: 'Collection Completion', icon: IconStar },
+  'sc-gaps': { label: 'Collection Gaps', icon: IconStar },
+}
+const SC_TAB = { 'sc-missing': 'missing', 'sc-lists': 'lists', 'sc-directors': 'directors', 'sc-sets': 'sets', 'sc-gaps': 'gaps' }
 
-const LAST_TAB_KEY = 'cinefilm-dashboard-last-tab'
+const MODES = {
+  // آمار و نمودار آرشیو (برای همه‌ی کاربرها)
+  insights: { eyebrow: 'Archive', title: 'Archive Insights', tabs: ['overview', 'wrapped', 'countries'], labels: { countries: 'Countries Map' } },
+  // دنیای سینما (کارت‌های Discover Cinema به یکی از این تب‌ها می‌رن)
+  discover: { eyebrow: 'Explore', title: 'Discover Cinema', tabs: ['oscars', 'genretops', 'crafts', 'countries', 'directors', 'recommend', 'watchlists', 'followed', 'collections', 'themes'] },
+  // مدیریت آرشیو — فقط مدیر
+  management: {
+    eyebrow: 'Admin only',
+    title: 'Management',
+    groups: [
+      { key: 'shopping', label: 'Shopping', tabs: ['sc-missing', 'orderlist', 'sc-lists', 'sc-directors', 'sc-sets', 'sc-gaps'] },
+      { key: 'library', label: 'Library', tabs: ['@shelves', '@drives', 'duplicates', 'loaned'] },
+      { key: 'health', label: 'Archive Health', tabs: ['health', 'discover', 'trash', 'audit', 'export'] },
+      { key: 'system', label: 'System', tabs: ['apiusage', 'roadmap'] },
+    ],
+  },
+}
+const ACTION_TABS = { '@shelves': { label: 'Shelves', icon: IconBookshelf }, '@drives': { label: 'Drives', icon: IconSave } }
 
-export default function DashboardPanel({ onSpecial, films, onBack, onOpenFilm, onOpenPerson, theme, setTheme, onFilmsChanged, isAdmin }) {
+const LAST_TAB_PREFIX = 'cinefilm-dashboard-last-tab:'
+
+export default function DashboardPanel({ mode = 'insights', initialTab, films, onBack, onOpenFilm, onOpenPerson, theme, setTheme, onFilmsChanged, isAdmin, canOrder, archivePending, retryArchive, onOpenShelves, onOpenDrives }) {
+  const cfg = MODES[mode] || MODES.insights
+  const allTabs = cfg.groups ? cfg.groups.flatMap((g) => g.tabs) : cfg.tabs
+  const realTabs = allTabs.filter((t) => !t.startsWith('@'))
   const [tab, setTab] = useState(() => {
-    const saved = typeof window !== 'undefined' ? window.localStorage.getItem(LAST_TAB_KEY) : null
-    return TABS.some((t) => t.key === saved) ? saved : 'overview'
+    if (initialTab && realTabs.includes(initialTab)) return initialTab
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem(LAST_TAB_PREFIX + mode) : null
+    return realTabs.includes(saved) ? saved : realTabs[0]
   })
+  const group = cfg.groups ? cfg.groups.find((g) => g.tabs.includes(tab)) || cfg.groups[0] : null
+  const visibleTabs = group ? group.tabs : cfg.tabs
+  const tabInfo = (k) => (ACTION_TABS[k] ? ACTION_TABS[k] : { label: cfg.labels?.[k] || TAB_DEFS[k].label, icon: TAB_DEFS[k].icon })
 
   const changeTab = (key) => {
+    if (key === '@shelves') return onOpenShelves?.()
+    if (key === '@drives') return onOpenDrives?.()
     setTab(key)
     try {
-      window.localStorage.setItem(LAST_TAB_KEY, key)
+      window.localStorage.setItem(LAST_TAB_PREFIX + mode, key)
     } catch {
       // ذخیره‌سازی محلی در دسترس نبود؛ مشکلی نیست، فقط تب پیش‌فرض می‌مونه
     }
+  }
+  const changeGroup = (g) => changeTab(g.tabs.find((t) => !t.startsWith('@')))
+
+  if (mode === 'management' && !isAdmin) {
+    return (
+      <div className="dashboard-panel">
+        <div className="container">
+          <button className="btn btn-ghost folder-back" onClick={onBack}>← Back</button>
+          <h1 className="dashboard-title">Management</h1>
+          <p className="dashboard-panel-loading">This section is for the archive owner only.</p>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -84,22 +136,30 @@ export default function DashboardPanel({ onSpecial, films, onBack, onOpenFilm, o
             </button>
           )}
         </div>
-        <p className="dashboard-eyebrow">Behind the scenes</p>
-        <h1 className="dashboard-title">Dashboard</h1>
-        {isAdmin && <ArchiveProtection detailed={['health', 'export'].includes(tab)} />}
+        <p className="dashboard-eyebrow">{cfg.eyebrow}</p>
+        <h1 className="dashboard-title">{cfg.title}</h1>
+        {isAdmin && mode === 'management' && <ArchiveProtection detailed={['health', 'export'].includes(tab)} />}
+        {group && (
+          <nav className="dashboard-groups" aria-label="Management groups">
+            {cfg.groups.map((g) => (
+              <button key={g.key} className={g.key === group.key ? 'active' : ''} onClick={() => changeGroup(g)}>
+                {g.label}
+              </button>
+            ))}
+          </nav>
+        )}
         <nav className="dashboard-subnav">
-          {TABS.map((t) => {
-            const Icon = t.icon
+          {visibleTabs.map((k) => {
+            const { label, icon: Icon } = tabInfo(k)
             return (
-              <button key={t.key} className={tab === t.key ? 'active' : ''} onClick={() => changeTab(t.key)} title={t.label}>
+              <button key={k} className={tab === k ? 'active' : ''} onClick={() => changeTab(k)} title={label}>
                 <Icon width={14} height={14} />
-                <span className="dashboard-tab-label">{t.label}</span>
+                <span className="dashboard-tab-label">{label}</span>
               </button>
             )
           })}
         </nav>
-        <button className="btn btn-ghost" onClick={()=>onSpecial(({collections:'sets',oscars:'lists',genretops:'lists',crafts:'lists',countries:'gaps',followed:'directors'})[tab] || 'missing')}>Special Collections</button>
-        {!films?.length && tab !== 'audit' ? (
+        {!films?.length && tab !== 'audit' && tab !== 'trash' ? (
           // لیست کل آرشیو هنوز نرسیده (چند ثانیه اول بعد از بازکردن اپ) — به‌جای صفر نشون بده در حال لود
           <p className="dashboard-panel-loading">Loading the archive… (numbers appear in a few seconds)</p>
         ) : (
@@ -117,6 +177,11 @@ export default function DashboardPanel({ onSpecial, films, onBack, onOpenFilm, o
           {tab === 'collections' && <DashboardCollectionsPanel films={films} onOpenFilm={onOpenFilm} />}
           {tab === 'health' && <DashboardHealthPanel films={films} onOpenFilm={onOpenFilm} onFilmsChanged={onFilmsChanged} />}
           {tab === 'audit' && <DashboardAuditPanel isAdmin={isAdmin} onFilmsChanged={onFilmsChanged} films={films} onOpenFilm={onOpenFilm} />}
+          {tab === 'trash' && <DashboardAuditPanel key="trash" initialFilter="trash" isAdmin={isAdmin} onFilmsChanged={onFilmsChanged} films={films} onOpenFilm={onOpenFilm} />}
+          {tab === 'directors' && <DirectorsBrowse films={films} onOpenPerson={onOpenPerson} />}
+          {SC_TAB[tab] && (
+            <SpecialCollections key={tab} embedded films={films} initialTab={SC_TAB[tab]} onOpenFilm={onOpenFilm} canOrder={canOrder} pending={archivePending && !films?.length} retry={retryArchive} />
+          )}
           {tab === 'apiusage' && <DashboardApiUsagePanel />}
           {tab === 'duplicates' && <DashboardDuplicatesPanel films={films} onOpenFilm={onOpenFilm} onFilmsChanged={onFilmsChanged} />}
           {tab === 'loaned' && <DashboardLoanedPanel films={films} onOpenFilm={onOpenFilm} />}

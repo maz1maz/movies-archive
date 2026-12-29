@@ -19,9 +19,9 @@ function formatValue(v) {
   return s.length > 60 ? s.slice(0, 60) + '…' : s
 }
 
-export default function DashboardAuditPanel({ onOpenFilm, films = [], isAdmin, onFilmsChanged }) {
+export default function DashboardAuditPanel({ onOpenFilm, films = [], isAdmin, onFilmsChanged, initialFilter = 'all' }) {
   const [rows, setRows] = useState(null)
-  const [filterAction, setFilterAction] = useState('all')
+  const [filterAction, setFilterAction] = useState(initialFilter)
 
   const [filmFilter, setFilmFilter] = useState(null)
   const [offset, setOffset] = useState(0)
