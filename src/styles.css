@@ -12681,3 +12681,8 @@ body.light .sc-summary progress, body.light .sc-summary progress::-webkit-progre
 
 .hub-section { margin-bottom: 18px; }
 .hub-section-label { margin: 14px 2px 8px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+
+/* کاشی آیکون برای کارت‌های بدون پوستر مرتبط (Order List، ابزارهای Management) */
+.hub-icon-tile { flex: 1 1 0; min-width: 0; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); }
+.hub-icon-tile-1 { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+.hub-icon-tile-0, .hub-icon-tile-2 { opacity: .7; }

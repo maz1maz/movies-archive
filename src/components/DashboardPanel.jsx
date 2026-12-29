@@ -119,11 +119,52 @@ const HUB_SUB = {
   discover: 'Data quality & cleanup', trash: 'Restore deleted films', audit: 'Who changed what',
   export: 'Backup & export', apiusage: 'OMDb / TMDB usage', roadmap: 'What’s planned',
 }
+// کارت‌هایی که پوستر مرتبطی ندارند (ابزار/پشتیبان/لاگ): سه کاشی آیکون‌دار
+const ICON_ONLY = new Set(['orderlist', 'legacyorders', 'health', 'discover', 'trash', 'audit', 'export', 'apiusage', 'roadmap'])
 function InsightsHub({ tabs, sections, films = [], tabInfo, onOpen }) {
+  // پوستر مرتبط با هر کارت؛ اگر داده‌ی مرتبط نبود، پوسترهای پر امتیاز آرشیو
   const covers = useMemo(() => {
-    const ranked = films.filter((f) => f.poster).sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0)).map((f) => f.poster)
+    const byRating = (a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0)
+    const withPoster = films.filter((f) => f.poster).sort(byRating)
+    const ranked = withPoster.map((f) => f.poster)
+    const uniq = (list) => [...new Set(list.filter(Boolean))]
+    const firstCountry = (f) => String(f.country || '').split(',')[0].trim().toLowerCase()
+    const pickCountries = () => {
+      const seen = new Set(); const out = []
+      for (const f of withPoster) {
+        const c = firstCountry(f)
+        if (!c || seen.has(c) || /usa|united states/.test(c)) continue
+        seen.add(c); out.push(f.poster)
+        if (out.length >= 3) break
+      }
+      return out
+    }
+    const pickDirectors = () => {
+      const cnt = new Map()
+      withPoster.forEach((f) => String(f.director || '').split(',').map((x) => x.trim()).filter(Boolean).forEach((d) => cnt.set(d, (cnt.get(d) || 0) + 1)))
+      const top = [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([d]) => d)
+      return top.map((d) => withPoster.find((f) => String(f.director || '').includes(d))?.poster)
+    }
+    const dupes = () => {
+      const m = new Map(); films.forEach((f) => f.imdbId && m.set(f.imdbId, [...(m.get(f.imdbId) || []), f]))
+      return [...m.values()].filter((v) => v.length > 1).map((v) => v.find((f) => f.poster)?.poster)
+    }
+    const rules = {
+      countries: pickCountries,
+      locations: () => withPoster.filter((f) => f.shootingCoords).map((f) => f.poster),
+      setin: () => withPoster.filter((f) => f.wikidata?.setIn).map((f) => f.poster),
+      'sc-missing': () => withPoster.filter((f) => f.mediaType !== 'physical').map((f) => f.poster),
+      'sc-directors': pickDirectors,
+      'sc-sets': () => withPoster.filter((f) => f.collectionName).map((f) => f.poster),
+      'sc-gaps': () => withPoster.filter((f) => f.collectionName).reverse().map((f) => f.poster),
+      '@shelves': () => withPoster.filter((f) => f.mediaType === 'physical').map((f) => f.poster),
+      '@drives': () => withPoster.filter((f) => f.mediaType !== 'physical').map((f) => f.poster),
+      duplicates: dupes,
+      loaned: () => withPoster.filter((f) => f.borrowedTo).map((f) => f.poster),
+    }
     return Object.fromEntries(tabs.map((k, idx) => {
-      const out = []
+      if (ICON_ONLY.has(k)) return [k, []]
+      const out = uniq((rules[k]?.() || []).slice(0, 40)).slice(0, 3)
       for (let i = idx * 7; out.length < 3 && i < ranked.length + idx * 7; i += 1) {
         const p = ranked[i % Math.max(ranked.length, 1)]
         if (p && !out.includes(p)) out.push(p)
@@ -136,7 +177,9 @@ function InsightsHub({ tabs, sections, films = [], tabInfo, onOpen }) {
     return (
       <button key={k} type="button" className="discover-hub-card" onClick={() => onOpen(k)}>
         <span className="discover-hub-posters">
-          {[0, 1, 2].map((i) => (covers[k] || [])[i]
+          {ICON_ONLY.has(k) ? [0, 1, 2].map((i) => (
+            <i key={i} className={`hub-icon-tile hub-icon-tile-${i}`} aria-hidden="true"><Icon width={i === 1 ? 54 : 34} height={i === 1 ? 54 : 34} /></i>
+          )) : [0, 1, 2].map((i) => (covers[k] || [])[i]
             ? <img key={i} src={proxyImg(covers[k][i])} alt="" loading="eager" decoding="async" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />
             : <i key={i} className="discover-hub-ph" aria-hidden="true" />)}
         </span>
