@@ -187,7 +187,8 @@ function SphereScene({ films, onBack, onOpenFilm }) {
     if (!el) return
     const w = el.clientWidth
     const h = el.clientHeight
-    const R = Math.max(170, Math.min(Math.min(w, h) * 0.46, 480))
+    // کره کاملاً داخل صفحه جا بشود (با پرسپکتیو، پوسترهای جلویی ~۱.۳ برابر بزرگ‌تر دیده می‌شوند)
+    const R = Math.max(150, Math.min(Math.min(w, h) * 0.34, 380))
     dims.current = { R, w, h }
     tgt.current = computeLayout(layout, n, R)
     // وقتی فیلتر فیلم‌ها را کم می‌کند، کره خالی/تنک نشود: اندازه‌ی پوستر با √(تعداد) بزرگ می‌شود
