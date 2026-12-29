@@ -23,6 +23,13 @@ const TABS = [
   { key: 'festivals', sub: 'Festivals & awards', label: 'Festivals', icon: IconCake },
 ]
 
+// نشان جشنواره‌ها روی کارت Festivals (نوشتاری و رسم‌شده؛ بدون وابستگی به عکس بیرونی)
+const FESTIVAL_MARKS = [
+  { name: 'CANNES', sub: 'Palme d’Or', bg: '#0f3d2e', fg: '#e8c96a' },
+  { name: 'VENICE', sub: 'Golden Lion', bg: '#7a1f1f', fg: '#f3d9a4' },
+  { name: 'BERLINALE', sub: 'Golden Bear', bg: '#1b1b1b', fg: '#e5e5e5' },
+]
+
 function formatUpdatedAt(sqliteDatetime) {
   if (!sqliteDatetime) return null
   try {
@@ -460,7 +467,11 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
               return (
                 <button key={t.key} type="button" className="discover-hub-card" onClick={() => setTab(t.key)}>
                   <span className="discover-hub-posters">
-                    {posters.map((p, i) => p
+                    {t.key === 'festivals' ? FESTIVAL_MARKS.map((m) => (
+                      <b key={m.name} className="festival-mark" style={{ background: m.bg, color: m.fg }}>
+                        <span>{m.name}</span><small>{m.sub}</small>
+                      </b>
+                    )) : posters.map((p, i) => p
                       ? <img key={i} src={proxyImg(p)} alt="" loading="eager" decoding="async" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />
                       : <i key={i} className="discover-hub-ph" aria-hidden="true" />)}
                   </span>

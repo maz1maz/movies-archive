@@ -12666,3 +12666,9 @@ body.light .sc-summary progress, body.light .sc-summary progress::-webkit-progre
 .discover-hub-ph { flex: 1 1 0; min-width: 0; border-radius: 6px; background: linear-gradient(110deg, var(--surface-2, #e9ecf1) 30%, var(--border) 50%, var(--surface-2, #e9ecf1) 70%); background-size: 200% 100%; animation: discover-ph 1.4s linear infinite; }
 @keyframes discover-ph { to { background-position: -200% 0; } }
 .discover-hub-posters img { background: var(--border); }
+
+/* نشان جشنواره‌ها روی کارت Cinema News */
+.festival-mark { flex: 1 1 0; min-width: 0; height: 100%; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 6px; overflow: hidden; }
+.festival-mark span { font-family: 'Playfair Display', Georgia, serif; font-weight: 700; letter-spacing: .12em; font-size: clamp(11px, 1.3vw, 18px); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.festival-mark small { font-size: 11px; opacity: .85; letter-spacing: .06em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) { .festival-mark span { font-size: 10px; letter-spacing: .06em; } .festival-mark small { font-size: 9px; } }
