@@ -12661,3 +12661,8 @@ body.light .sc-summary progress, body.light .sc-summary progress::-webkit-progre
 }
 
 .edit-lookup-note { display: block; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+
+/* placeholder پوستر در Discover تا فیلم‌ها/عکس‌ها بیایند */
+.discover-hub-ph { flex: 1 1 0; min-width: 0; border-radius: 6px; background: linear-gradient(110deg, var(--surface-2, #e9ecf1) 30%, var(--border) 50%, var(--surface-2, #e9ecf1) 70%); background-size: 200% 100%; animation: discover-ph 1.4s linear infinite; }
+@keyframes discover-ph { to { background-position: -200% 0; } }
+.discover-hub-posters img { background: var(--border); }
