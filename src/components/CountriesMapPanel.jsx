@@ -35,10 +35,11 @@ function buildPlaces(films, pick) {
   return map
 }
 
-export default function CountriesMapPanel({ films, onOpenFilm, onFilmsChanged }) {
+// fixedMode: وقتی هر حالت یک آیتم جدا در منوی Archive Insights است، دکمه‌های سه‌گانه دیگر لازم نیست
+export default function CountriesMapPanel({ films, onOpenFilm, onFilmsChanged, fixedMode = null }) {
   const [hovered, setHovered] = useState(null)
   const [selected, setSelected] = useState(null) // alpha2 در حال نمایش جزئیات
-  const [mode, setMode] = useState('countries') // countries | locations | setin
+  const [mode, setMode] = useState(fixedMode || 'countries') // countries | locations | setin
   const [pin, setPin] = useState(null) // لوکیشن انتخاب‌شده روی نقشه
   const [fill, setFill] = useState({ running: false, remaining: null })
 
@@ -159,6 +160,7 @@ export default function CountriesMapPanel({ films, onOpenFilm, onFilmsChanged })
             : `${locations.length} ${mode === 'setin' ? 'محل داستان' : 'مکان فیلم‌برداری'} (از Wikidata) — روی هر نقطه کلیک کن.`}
         </p>
         <div className="countries-map-modes">
+          {!fixedMode && (<>
           <button className={`btn ${mode === 'countries' ? '' : 'btn-ghost'}`} onClick={() => setMode('countries')}>
             Countries
           </button>
@@ -168,6 +170,7 @@ export default function CountriesMapPanel({ films, onOpenFilm, onFilmsChanged })
           <button className={`btn ${mode === 'setin' ? '' : 'btn-ghost'}`} onClick={() => { setMode('setin'); setPin(null) }}>
             Set in
           </button>
+          </>)}
           {mode !== 'countries' && (
             <button className="btn btn-ghost" onClick={fillCoords} disabled={fill.running}>
               {fill.running ? `در حال پر کردن… ${fill.remaining ?? ''}` : 'پر کردن از Wikidata'}

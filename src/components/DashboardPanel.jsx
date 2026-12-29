@@ -37,6 +37,8 @@ const TAB_DEFS = {
   oscars: { label: 'Awards & Oscars', icon: IconTrophy },
   genretops: { label: 'Best by Genre', icon: IconMasks },
   countries: { label: 'World Cinema', icon: IconGlobe },
+  locations: { label: 'Filming Locations', icon: IconGlobe },
+  setin: { label: 'Set In', icon: IconGlobe },
   themes: { label: 'Themes & Eras', icon: IconMasks },
   crafts: { label: 'Best by Craft', icon: IconClapper },
   directors: { label: 'Directors', icon: IconUser },
@@ -64,7 +66,7 @@ const SC_TAB = { 'sc-missing': 'missing', 'sc-directors': 'directors', 'sc-sets'
 
 const MODES = {
   // آمار و نمودار آرشیو (برای همه‌ی کاربرها)
-  insights: { eyebrow: 'Archive', title: 'Archive Insights', tabs: ['overview', 'wrapped', 'countries'], labels: { countries: 'Countries Map' } },
+  insights: { eyebrow: 'Archive', title: 'Archive Insights', tabs: ['overview', 'countries', 'locations', 'setin'], labels: { countries: 'Countries' } },
   // دنیای سینما (کارت‌های Discover Cinema به یکی از این تب‌ها می‌رن)
   discover: { eyebrow: 'Explore', title: 'Discover Cinema', tabs: ['oscars', 'genretops', 'crafts', 'countries', 'directors', 'recommend', 'watchlists', 'followed', 'collections', 'themes'], labels: { countries: 'World Cinema' } },
   // خرید و تکمیل بلوری — برای همه‌ی کاربرهای واردشده؛ هر کاربر فهرست سفارش شخصی خودش رو داره
@@ -195,12 +197,21 @@ export default function DashboardPanel({ mode = 'insights', initialTab, films, o
           <p className="dashboard-panel-loading">Loading the archive… (numbers appear in a few seconds)</p>
         ) : (
           <>
-        {tab === 'overview' && <DashboardOverview films={films} onOpenFilm={onOpenFilm} onOpenPerson={onOpenPerson} isAdmin={isAdmin} onFilmsChanged={onFilmsChanged} />}
+        {tab === 'overview' && (
+          <>
+            <DashboardOverview films={films} onOpenFilm={onOpenFilm} onOpenPerson={onOpenPerson} isAdmin={isAdmin} onFilmsChanged={onFilmsChanged} />
+            {/* Wrapped دیگر تب جدا نیست؛ زیر Overview می‌آید */}
+            <Suspense fallback={null}>
+              <DashboardWrappedPanel films={films} onOpenPerson={onOpenPerson} />
+            </Suspense>
+          </>
+        )}
         <Suspense fallback={<div className="dashboard-panel-loading">Loading…</div>}>
-          {tab === 'wrapped' && <DashboardWrappedPanel films={films} onOpenPerson={onOpenPerson} />}
-          {tab === 'oscars' && <OscarsPanel films={films} onOpenFilm={onOpenFilm} onOpenPerson={onOpenPerson} />}
+                    {tab === 'oscars' && <OscarsPanel films={films} onOpenFilm={onOpenFilm} onOpenPerson={onOpenPerson} />}
           {tab === 'genretops' && <GenreTopsPanel films={films} onOpenFilm={onOpenFilm} />}
-          {tab === 'countries' && <CountriesMapPanel films={films} onOpenFilm={onOpenFilm} onFilmsChanged={onFilmsChanged} />}
+          {tab === 'countries' && <CountriesMapPanel films={films} onOpenFilm={onOpenFilm} onFilmsChanged={onFilmsChanged} fixedMode={mode === 'insights' ? 'countries' : null} />}
+          {tab === 'locations' && <CountriesMapPanel films={films} onOpenFilm={onOpenFilm} onFilmsChanged={onFilmsChanged} fixedMode="locations" />}
+          {tab === 'setin' && <CountriesMapPanel films={films} onOpenFilm={onOpenFilm} onFilmsChanged={onFilmsChanged} fixedMode="setin" />}
           {tab === 'themes' && <DashboardThemesPanel films={films} onOpenFilm={onOpenFilm} />}
           {tab === 'crafts' && <CraftsPanel films={films} onOpenFilm={onOpenFilm} />}
           {tab === 'watchlists' && <DashboardWatchlistsPanel films={films} onOpenFilm={onOpenFilm} onFilmsChanged={onFilmsChanged} />}
