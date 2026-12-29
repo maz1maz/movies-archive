@@ -14,6 +14,8 @@ import FilterMenu from './FilterMenu.jsx'
 // می‌ذاشت) اینجا به MAX_POSTERS محدود می‌کنیم، با یه نمونه‌برداریِ یکنواخت
 // از کل آرشیو (نه فقط چندصدتای اول) تا تنوع واقعی حفظ بشه.
 const MAX_POSTERS = 260
+// زوم پیش‌فرض ورود: دو پله کوچک‌تر (۰٫۸۵ × ۰٫۸۵) تا کره کامل داخل صفحه باشد؛ ریست هم به همین برمی‌گردد
+const DEFAULT_ZOOM = 0.72
 
 const LAYOUTS = [
   { key: 'sphere', label: 'Sphere' },
@@ -164,15 +166,15 @@ function SphereScene({ films, onBack, onOpenFilm }) {
     pitch: -0.18,
     vYaw: 0,
     vPitch: 0,
-    zoom: 1,
-    zoomT: 1,
+    zoom: DEFAULT_ZOOM,
+    zoomT: DEFAULT_ZOOM,
     drag: false,
     px: 0,
     py: 0,
     moved: 0,
     intro: 0,
     pinchDist: null,
-    pinchZoomT: 1,
+    pinchZoomT: DEFAULT_ZOOM,
   })
 
   // موقع عوض‌شدن چیدمان، فقط هدف حرکت (tgt) عوض می‌شه — حلقه‌ی انیمیشن
@@ -187,8 +189,7 @@ function SphereScene({ films, onBack, onOpenFilm }) {
     if (!el) return
     const w = el.clientWidth
     const h = el.clientHeight
-    // کره کاملاً داخل صفحه جا بشود (با پرسپکتیو، پوسترهای جلویی ~۱.۳ برابر بزرگ‌تر دیده می‌شوند)
-    const R = Math.max(150, Math.min(Math.min(w, h) * 0.34, 380))
+    const R = Math.max(170, Math.min(Math.min(w, h) * 0.46, 480))
     dims.current = { R, w, h }
     tgt.current = computeLayout(layout, n, R)
     // وقتی فیلتر فیلم‌ها را کم می‌کند، کره خالی/تنک نشود: اندازه‌ی پوستر با √(تعداد) بزرگ می‌شود
@@ -421,7 +422,7 @@ function SphereScene({ films, onBack, onOpenFilm }) {
   }
   const resetView = () => {
     const s = S.current
-    s.zoomT = 1
+    s.zoomT = DEFAULT_ZOOM
     s.yaw = 0.4
     s.pitch = -0.18
     s.vYaw = 0
