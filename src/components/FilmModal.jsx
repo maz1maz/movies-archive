@@ -12,6 +12,7 @@ import { proxyImg } from '../utils/proxyImg.js'
 // به اسم دیگه، چون داخل کامپوننت یه const imdbUrl (لینک خود فیلم) هست که سایه‌اش می‌انداخت
 import { imdbUrl as imdbLinkFor } from '../utils/imdbLink.js'
 import { useOverlayClose } from '../hooks/useOverlayClose.js'
+import { personRecords, titleIndex, uniqueFilms } from '../utils/personFilms.js'
 
 function CollectionOrderButton({ title, year }) {
   const [state, setState] = useState('idle') // idle | adding | added
@@ -493,20 +494,7 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
     }
   }, [film?.id, film?.letterboxdRating, film?.itemType])
 
-  const normT = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
-  const archiveIndex = useMemo(() => {
-    const m = new Map()
-    for (const f of Array.isArray(allFilms) ? allFilms : []) {
-      const y = Number(f.year)
-      const key = `${normT(f.title)}::${f.year || ''}`
-      for (const t of [f.title, f.originalTitle]) {
-        const n = normT(t)
-        if (n) for (const yy of [y - 1, y, y + 1]) m.set(`${n}::${yy}`, key)
-      }
-    }
-    return m
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allFilms])
+  const archiveIndex = useMemo(() => titleIndex(allFilms), [allFilms])
   const [personCredits, setPersonCredits] = useState({})
   useEffect(() => {
     const list = fullCast || (Array.isArray(film?.cast) ? film.cast : [])
@@ -521,6 +509,13 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCast, fullCast, film?.id])
+  // بازیگر باز تو چند فیلمِ آرشیو هست (همون فهرستی که پنجره‌ی خودش نشون می‌ده)
+  const activeActor = (fullCast || (Array.isArray(film?.cast) ? film.cast : []))[activeCast]
+  const activeActorName = (typeof activeActor === 'object' ? activeActor?.name : activeActor) || ''
+  const activeActorCount = useMemo(
+    () => uniqueFilms(personRecords(allFilms, activeActorName, personCredits[activeActorName], archiveIndex)).length,
+    [allFilms, activeActorName, personCredits, archiveIndex]
+  )
 
   if (!film) return null
 
@@ -576,26 +571,6 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
     if (typeof actorObj === 'object' && actorObj?.photo) return actorObj.photo
     if (actorPhotos[name]) return actorPhotos[name]
     return null
-  }
-
-  // هر بازیگر تو چند فیلمِ آرشیو هست (بلوری+دیجیتالِ یه فیلم یکی حساب می‌شه).
-  // اول از روی cast ذخیره‌شده؛ برای بازیگری که باز می‌شه، فیلم‌شناسی کاملش از
-  // TMDB هم با آرشیو تطبیق داده می‌شه (چون بیشتر فیلم‌ها فقط ۳ بازیگر ذخیره دارن).
-  const archiveCountFor = (name) => {
-    const target = (name || '').toLowerCase()
-    if (!target || !Array.isArray(allFilms)) return 0
-    const seen = new Set()
-    for (const f of allFilms) {
-      if (!Array.isArray(f.cast)) continue
-      if (f.cast.some((a) => ((typeof a === 'object' ? a?.name : a) || '').toLowerCase() === target)) {
-        seen.add(`${normT(f.title)}::${f.year || ''}`)
-      }
-    }
-    for (const c of personCredits[name] || []) {
-      const hit = archiveIndex.get(`${normT(c.t)}::${c.y}`) || archiveIndex.get(`${normT(c.o)}::${c.y}`)
-      if (hit) seen.add(hit)
-    }
-    return seen.size
   }
 
   // نامزدی‌های Wikidata (P1411) شامل رشته‌هایی هم هست که برنده شده؛ اونا تو AWARDS
@@ -1394,8 +1369,8 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
                         {character && (
                           <span className="cine-actor-character">{character}</span>
                         )}
-                        {idx === activeCast && archiveCountFor(name) > 1 && (
-                          <span className="cine-actor-count">{archiveCountFor(name)} films in archive</span>
+                        {idx === activeCast && activeActorCount > 1 && (
+                          <span className="cine-actor-count">{activeActorCount} films in archive</span>
                         )}
                       </div>
                     </div>
