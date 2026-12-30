@@ -67,6 +67,9 @@ export async function publicSearch(db, raw) {
       .all()
       .then((r) => r.results || [])
   let films = await find(`{title originalTitle} : "${term.toLowerCase().replace(/"/g, '""')}"`)
+  // «cosmos space» یا عنوانی با «:» وسطش پشت‌سرهم پیدا نمی‌شه؛ همه‌ی کلمه‌ها باید باشن
+  const parts = words(term).filter((w) => [...w].length >= 3)
+  if (!films.length && parts.length) films = await find(`{title originalTitle} : (${parts.map((w) => `"${w}"`).join(' AND ')})`)
   let suggested = false
   if (films.length) {
     const q = words(term).join(' ').replace(/^the /, '')
