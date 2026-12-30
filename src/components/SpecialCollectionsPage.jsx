@@ -1,4 +1,5 @@
 import { IconStar } from './icons.jsx'
+import ThemeToggle from './ThemeToggle.jsx'
 
 // «Special Collections» فعلاً خالیه و برای بلوری‌های خاص آینده رزرو شده.
 // ابزارهای قبلیش (Missing / List Coverage / Director & Collection Completion / Gaps)
@@ -9,7 +10,10 @@ export default function SpecialCollectionsPage({ onBack }) {
   return (
     <main className="dashboard-panel sc-coming">
       <div className="container">
-        <button className="btn btn-ghost" onClick={onBack}>← Back</button>
+        <div className="dashboard-topbar">
+          <button className="btn btn-ghost folder-back" onClick={onBack}>← Back</button>
+          <ThemeToggle />
+        </div>
         <p className="dashboard-eyebrow">Special Blu-ray editions</p>
         <h1 className="dashboard-title">Special Collections</h1>
         <div className="sc-coming-card">

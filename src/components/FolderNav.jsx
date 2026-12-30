@@ -1,3 +1,4 @@
+import ThemeToggle from './ThemeToggle.jsx'
 import { proxyImg } from '../utils/proxyImg.js'
 import { closeTitles, groupCopies } from '../utils/homeSearch.js'
 import { useEffect, useMemo, useState } from 'react'
@@ -140,6 +141,7 @@ export default function FolderNav({
       <span className="stage-curtain" aria-hidden="true" />
       <PosterCollage posters={posters} />
       <div className="folder-nav-content">
+        <ThemeToggle className="folder-admin-gear folder-theme-toggle" size={19} />
         {isAdmin && (
           <button type="button" className="folder-admin-gear" onClick={onSelectManagement} title="Management (owner only)" aria-label="Management">
             <IconGear width={20} height={20} />

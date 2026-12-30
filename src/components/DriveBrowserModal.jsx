@@ -273,7 +273,7 @@ export default function DriveBrowserModal({ films, onSelectFilm, onClose, canEdi
                   )}
                 </div>
                 {canEdit && (
-                  <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', marginTop: '16px' }}>
+                  <div className="drive-add-row">
                     <input
                       type="text"
                       className="film-selector-search"

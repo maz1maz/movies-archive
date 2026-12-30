@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { proxyImg } from '../utils/proxyImg.js'
+import ThemeToggle from './ThemeToggle.jsx'
 
 // صفحه‌ی «Discover Cinema»: کارت‌های تصویری (پوستر) به‌جای ردیف تب
 const CARDS = [
@@ -67,7 +68,10 @@ export default function DiscoverHub({ films = [], onBack, onOpen }) {
   return (
     <main className="dashboard-panel discover-hub">
       <div className="container">
-        <button className="btn btn-ghost" onClick={onBack}>← Back</button>
+        <div className="dashboard-topbar">
+          <button className="btn btn-ghost folder-back" onClick={onBack}>← Back</button>
+          <ThemeToggle />
+        </div>
         <p className="dashboard-eyebrow">Explore</p>
         <h1 className="dashboard-title">Discover Cinema</h1>
         <div className="discover-hub-grid">
