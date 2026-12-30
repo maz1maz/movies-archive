@@ -161,6 +161,8 @@ export function startTvNav() {
       return
     }
     if (!dir) return
+    // عکس‌های پشت هم: چپ و راست ریموت خودش ورق می‌زنه
+    if ((dir === 'left' || dir === 'right') && topLayer()?.matches('.lightbox-gallery')) return
     const el = document.activeElement
     if ((dir === 'left' || dir === 'right') && el?.matches('input:not([type=checkbox]):not([type=radio]), textarea') && el.value) {
       const at = el.selectionStart

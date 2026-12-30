@@ -4,6 +4,7 @@ import { IconClose } from './icons.jsx'
 import FilmModal from './FilmModal.jsx'
 import EditModal from './EditModal.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
+import { driveSortValue, parseDriveNumbers } from '../utils/driveDisplay.js'
 import { useOverlayClose } from '../hooks/useOverlayClose.js'
 
 const SCOPES = [
@@ -20,11 +21,22 @@ const REASONS = {
   check: 'Same IMDb link, but the year or number differs — one link may be wrong',
 }
 
+// فقط فیلم‌های دیجیتالی که مطمئنیم یکی‌ان؛ «لینک یکی ولی سال یا شماره متفاوت» نه
+const linksConflict = (group) => new Set(group.map((f) => f.imdbId).filter(Boolean)).size > 1
+const canMerge = (group) =>
+  Boolean(group[0].matchReason) && group[0].matchReason !== 'check' && !linksConflict(group) && group.every((f) => f.mediaType === 'digital' && f.itemType !== 'series')
+const drivesOf = (group) =>
+  [...new Set(group.flatMap((f) => parseDriveNumbers(f.driveNumber)))].sort((a, b) => driveSortValue(a) - driveSortValue(b)).map((d) => `Drive ${d}`).join(', ')
+const oldest = (group) => [...group].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))[0].id
+const quality = (f) => [f.resolution, f.videoFormat].filter(Boolean).join(' ')
+
 export default function DashboardDuplicatesPanel({ films = [], onOpenFilm, onFilmsChanged }) {
   const { isGuest, openLogin } = useAuth()
   const [scope, setScope] = useState('all')
   const [groups, setGroups] = useState(null)
   const [busyId, setBusyId] = useState(null)
+  const [keepIds, setKeepIds] = useState({}) // کارتی که کاربر برای هر گروه نگه می‌دارد
+  const [mergedNote, setMergedNote] = useState('')
   const [compareGroup, setCompareGroup] = useState(null)
   const [editingFilm, setEditingFilm] = useState(null)
   const compareOverlayHandlers = useOverlayClose(() => setCompareGroup(null))
@@ -74,6 +86,28 @@ export default function DashboardDuplicatesPanel({ films = [], onOpenFilm, onFil
     }
   }
 
+  const handleMerge = async (group, keepId) => {
+    if (isGuest) return openLogin()
+    setBusyId(keepId)
+    try {
+      const res = await fetch('/api/films/merge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keepId, removeIds: group.filter((f) => f.id !== keepId).map((f) => f.id) }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || 'Merge failed')
+      setGroups((prev) => prev && prev.filter((g) => !g.some((f) => f.id === keepId)))
+      setCompareGroup(null)
+      setMergedNote(`${group.find((f) => f.id === keepId).title} is now one card${data.driveNumber ? `: ${data.driveNumber}` : ''}. ${group.length > 2 ? 'The other entries are' : 'The other entry is'} in Trash.`)
+      if (onFilmsChanged) onFilmsChanged()
+    } catch (e) {
+      alert(e.message)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   return (
     <div className="oscars-panel">
       <div className="card oscars-controls">
@@ -100,14 +134,19 @@ export default function DashboardDuplicatesPanel({ films = [], onOpenFilm, onFil
       </div>
 
       <section>
+        {mergedNote && <p className="dup-note" role="status">{mergedNote}</p>}
         {groups === null ? (
           <div className="empty">Click "Scan for duplicates" to check — this reads the whole archive, so it asks for your password each time.</div>
         ) : groups.length === 0 ? (
           <div className="empty">No duplicates found here — looks clean. 🎬</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18, marginTop: 16 }}>
-            {groups.map((group, gi) => (
-              <div key={gi} className="card oscars-category-block" style={{ padding: 16 }}>
+            {groups.map((group) => {
+              const mergeable = canMerge(group)
+              const keepId = group.some((f) => f.id === keepIds[group[0].id]) ? keepIds[group[0].id] : oldest(group)
+              const qualities = new Set(group.map(quality))
+              return (
+              <div key={group[0].id} className="card oscars-category-block" style={{ padding: 16 }}>
                 <h3
                   className="oscars-category-title"
                   style={{ borderBottom: 'none', marginBottom: 4, cursor: 'pointer' }}
@@ -121,7 +160,7 @@ export default function DashboardDuplicatesPanel({ films = [], onOpenFilm, onFil
                 </h3>
                 {group[0].matchReason && (
                   <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                    {[REASONS[group[0].matchReason], group[0].samePlace ? 'Same location' : 'Different locations'].filter(Boolean).join(' · ')}
+                    {[linksConflict(group) ? 'Different IMDb links — probably different films' : REASONS[group[0].matchReason], group[0].samePlace ? 'Same location' : 'Different locations'].filter(Boolean).join(' · ')}
                   </div>
                 )}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
@@ -136,6 +175,16 @@ export default function DashboardDuplicatesPanel({ films = [], onOpenFilm, onFil
                         borderBottom: '1px solid var(--border)',
                       }}
                     >
+                      {mergeable && (
+                        <input
+                          type="radio"
+                          name={`keep-${group[0].id}`}
+                          checked={f.id === keepId}
+                          onChange={() => setKeepIds((prev) => ({ ...prev, [group[0].id]: f.id }))}
+                          aria-label={`Keep ${f.title}, ${f.driveNumber || 'no drive'}`}
+                          title="Keep this card"
+                        />
+                      )}
                       <div style={{ width: 32, height: 46, flexShrink: 0, borderRadius: 4, overflow: 'hidden', background: 'var(--surface-2)' }}>
                         {f.poster && <img src={proxyImg(f.poster)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
                       </div>
@@ -147,7 +196,7 @@ export default function DashboardDuplicatesPanel({ films = [], onOpenFilm, onFil
                         {f.mediaType === 'digital'
                           ? f.driveNumber || 'No drive set'
                           : `Closet ${f.closet || '—'} / Row ${f.row || '—'} / Section ${f.shelf || '—'}`}{' '}
-                        · {f.itemType === 'series' ? 'Series' : 'Movie'} · {f.format || '—'} ·{' '}
+                        · {f.itemType === 'series' ? 'Series' : 'Movie'} · {f.mediaType === 'digital' ? quality(f) || '—' : f.format || '—'} ·{' '}
                         {f.copies > 1 ? `${f.copies} copies` : '1 copy'}
                       </div>
                       <button className="btn btn-sm" onClick={() => onOpenFilm(f)}>
@@ -164,8 +213,20 @@ export default function DashboardDuplicatesPanel({ films = [], onOpenFilm, onFil
                     </div>
                   ))}
                 </div>
+                {mergeable && (
+                  <div className="dup-merge">
+                    <span>
+                      Keeps <strong>{group.find((f) => f.id === keepId).title}</strong> with <strong>{drivesOf(group) || 'no drive'}</strong>
+                      {qualities.size > 1 && ' · The copies differ in quality; the kept card shows its own'}
+                    </span>
+                    <button type="button" className="btn btn-sm btn-primary" onClick={() => handleMerge(group, keepId)} disabled={busyId === keepId}>
+                      {busyId === keepId ? 'Merging…' : 'Merge'}
+                    </button>
+                  </div>
+                )}
               </div>
-            ))}
+              )
+            })}
           </div>
         )}
       </section>

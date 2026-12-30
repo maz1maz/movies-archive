@@ -10,6 +10,7 @@ import { withMetadataCache } from './lib/metadataFetch.js'
 import { json, rowToFilm, normalizeTitle, EDITABLE, ENRICHABLE_FIELDS, isEmptyMetadata, countSeasonsFromText, decodeHtmlEntities } from './helpers.js'
 import { enrichFilm } from './omdb.js'
 import { findDuplicates } from './lib/duplicates.js'
+import { mergeCopies } from './lib/mergeCopies.js'
 import { publicSearch } from './lib/publicSearch.js'
 import { words, closeTitles } from '../src/utils/homeSearch.js'
 import { viewerDenied, viewerResponse } from './lib/viewer.js'
@@ -905,7 +906,7 @@ async function handleFetch(request, env, ctx, viewer = null) {
           return json(both, 200, corsHeaders)
         }
 
-        let sql = 'SELECT id, title, year, director, imdbId, mediaType, itemType, closet, shelf, row, driveNumber, poster, format, copies FROM films WHERE 1=1'
+        let sql = 'SELECT id, title, year, director, imdbId, mediaType, itemType, closet, shelf, row, driveNumber, resolution, videoFormat, createdAt, poster, format, copies FROM films WHERE 1=1'
         if (scope === 'physical') sql += " AND (mediaType IS NULL OR mediaType != 'digital')"
         else if (scope === 'digital') sql += " AND mediaType = 'digital'"
         else if (scope === 'series') sql += " AND itemType = 'series'"
@@ -1594,6 +1595,16 @@ async function handleFetch(request, env, ctx, viewer = null) {
         return json({ moved: ids.length }, 200, corsHeaders)
       }
 
+      // ---- POST /api/films/merge — چند ثبت دیجیتالِ یک فیلم را یک کارت می‌کند ----
+      if (method === 'POST' && pathname === '/api/films/merge') {
+        const denied = requireEditAccess()
+        if (denied) return denied
+        const body = await request.json().catch(() => ({}))
+        const removeIds = Array.isArray(body.removeIds) ? body.removeIds.map(String) : []
+        const { status, ...result } = await mergeCopies(db, String(body.keepId || ''), removeIds, currentUser.username)
+        return json(result, status, corsHeaders)
+      }
+
       const restoreMatch = pathname.match(/^\/api\/films\/restore\/([a-f0-9-]{36})$/i)
       if (method === 'POST' && restoreMatch) {
         const denied = requireAdmin()
@@ -1618,7 +1629,7 @@ async function handleFetch(request, env, ctx, viewer = null) {
       // تا تو فرم ویرایش نشون داده بشه و کاربر با زدن دکمه‌ی Save صریحاً تأییدش
       // کنه. ذخیره‌ی واقعی از همون مسیر همیشگی PATCH /api/films/:id انجام می‌شه.
       const enrichOneMatch = pathname.match(/^\/api\/films\/([^/]+)$/)
-      const RESERVED_FILM_SUBPATHS = ['enrich', 'scan-photo', 'season-counts', 'poster-color-batch', 'reset-locations', 'bulk-move', 'bulk-set-drive', 'by-person', 'counts', 'enrich-status', 'backfill-imdb', 'fill-missing-year', 'undo-fill']
+      const RESERVED_FILM_SUBPATHS = ['enrich', 'scan-photo', 'season-counts', 'poster-color-batch', 'reset-locations', 'bulk-move', 'bulk-set-drive', 'merge', 'by-person', 'counts', 'enrich-status', 'backfill-imdb', 'fill-missing-year', 'undo-fill']
       if (method === 'POST' && enrichOneMatch && !RESERVED_FILM_SUBPATHS.includes(enrichOneMatch[1])) {
         const denied = requireEditAccess()
         if (denied) return denied

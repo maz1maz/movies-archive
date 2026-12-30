@@ -1643,13 +1643,25 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
       </div>
   )
 
+  // عکس‌های صحنه پشت هم ورق می‌خورن؛ پوستر مثل قبل تکی و بزرگ باز می‌شه
+  const stillImages = stills.map(proxyImg)
+  const isStill = stillImages.includes(lightboxSrc)
+  const lightbox = lightboxSrc && (
+    <ImageLightbox
+      src={lightboxSrc}
+      alt={film.title}
+      onClose={() => setLightboxSrc(null)}
+      defaultScale={isStill ? 1 : film.itemType === 'series' ? 1.2 : 1.5}
+      images={isStill ? stillImages : null}
+      onChange={setLightboxSrc}
+    />
+  )
+
   if (panel)
     return (
       <>
         {inner}
-        {lightboxSrc && (
-          <ImageLightbox src={lightboxSrc} alt={film.title} onClose={() => setLightboxSrc(null)} defaultScale={film.itemType === 'series' ? 1.2 : 1.5} />
-        )}
+        {lightbox}
       </>
     )
 
@@ -1658,9 +1670,7 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
       <div className="modal-overlay" {...overlayHandlers}>
         {inner}
       </div>
-      {lightboxSrc && (
-        <ImageLightbox src={lightboxSrc} alt={film.title} onClose={() => setLightboxSrc(null)} defaultScale={film.itemType === 'series' ? 1.2 : 1.5} />
-      )}
+      {lightbox}
     </>
   )
 }
