@@ -11,6 +11,16 @@ import './styles.css'
 
 window.addEventListener('error', () => reportClientError('script'))
 window.addEventListener('unhandledrejection', () => reportClientError('promise'))
+// بعد از انتشار نسخه‌ی تازه، تبِ باز فایل‌های نسخه‌ی قبل (مثل صفحه‌ی قفسه‌ها) رو پیدا نمی‌کنه و
+// به‌جای خطا یک بار خودش نسخه‌ی تازه رو می‌گیره. سقف ۳۰ ثانیه جلوی حلقه‌ی رفرش رو می‌گیره.
+window.addEventListener('vite:preloadError', (event) => {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem('fa_reloaded') || 0) < 30000) return
+    sessionStorage.setItem('fa_reloaded', String(Date.now()))
+  } catch { return }
+  event.preventDefault()
+  window.location.reload()
+})
 const AdminUsersModal = React.lazy(() => import('./components/AdminUsersModal.jsx'))
 const App = React.lazy(() => import('./App.jsx'))
 

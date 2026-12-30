@@ -102,8 +102,18 @@ async function mergeFilmIntoMetaCaches(env, film) {
   } catch {}
 }
 
+// فایلِ نسخه‌ی قبلی که دیگه نیست باید ۴۰۴ باشه؛ وگرنه index.html به‌جاش می‌اومد و
+// مرورگر همون رو ۷ روز به اسم فایل برنامه نگه می‌داشت.
+export async function serveAsset(request, env) {
+  const res = await env.ASSETS.fetch(request)
+  if (!(res.headers.get('Content-Type') || '').includes('text/html')) return res
+  await res.body?.cancel()
+  return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })
+}
+
 export default {
   async fetch(request, env, ctx) {
+    if (env.ASSETS && new URL(request.url).pathname.startsWith('/assets/')) return serveAsset(request, env)
     // وقتی سقف روزانه‌ی خواندن D1 پر شد (یا D1 جواب نداد)، برای /api/ به‌جای خطا، آخرین بکاپ
     // فیلم‌ها رو برای خواندن نشون می‌دیم (server/lib/staleFallback.js)
     const reqUrl = new URL(request.url)
