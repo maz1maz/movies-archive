@@ -8887,7 +8887,17 @@ body.light .spine-theme-wood .spine-shelf-board {
   background: rgba(255, 255, 255, 0.04);
   padding: 17px 23px;
   color: rgba(255, 255, 255, 0.4);
+  font: inherit;
   font-size: 19px;
+  width: 100%;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+.landing-search:hover,
+.landing-search:focus-visible {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.08);
 }
 .landing-search kbd {
   margin-inline-start: auto;
