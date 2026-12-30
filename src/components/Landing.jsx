@@ -248,11 +248,12 @@ export default function Landing() {
           <div className="landing-panel-wrap">
             <div className="landing-panel-glow" aria-hidden="true" />
             <div className="landing-panel glass">
-              <div className="landing-search">
+              {/* جست‌وجو فقط بعد از ورود کار می‌کنه؛ قبلاً این کادر یه نقش ثابت بود و کلیکش هیچ کاری نمی‌کرد */}
+              <button type="button" className="landing-search" onClick={openLogin} aria-label="Log in to search the archive">
                 <IconSearch width={17} height={17} />
                 <span>Search the archive…</span>
-                <kbd>⌘K</kbd>
-              </div>
+                <kbd>Log in</kbd>
+              </button>
 
               <div className="landing-panel-shelf">
                 {SHELF_STRIP_POSTERS.map((src, i) => (
