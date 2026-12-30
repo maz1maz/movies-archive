@@ -1174,7 +1174,7 @@ async function handleFetch(request, env, ctx) {
         const term = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 60)
         const headers = { ...corsHeaders, 'Cache-Control': 'public, max-age=600' }
         const edge = globalThis.caches?.default
-        const key = new Request(`https://public-search.local/v1?${new URLSearchParams({ q: term })}`)
+        const key = new Request(`https://public-search.local/v2?${new URLSearchParams({ q: term })}`)
         const hit = await edge?.match(key)
         if (hit) return json(await hit.json(), 200, headers)
         const found = await publicSearch(db, term)
