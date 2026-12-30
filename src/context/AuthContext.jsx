@@ -1,38 +1,32 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { savedUser, saveUser, watchAuth } from '../utils/authCheck.js'
 
 const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null) // null = مهمان
-  const [loading, setLoading] = useState(true)
+  // کاربر قبلی فوری نشون داده می‌شه و سرور پشت صحنه تأیید می‌کنه؛ null = مهمان
+  const [user, setUserState] = useState(savedUser)
+  const [loading, setLoading] = useState(!user)
+  const setUser = useCallback((next) => {
+    saveUser(next)
+    setUserState(next)
+  }, [])
+  const stopCheck = useRef(null)
   const [loginOpen, setLoginOpen] = useState(false)
   const [loginError, setLoginError] = useState('')
   const [adminOpen, setAdminOpen] = useState(false)
 
-  const refresh = useCallback(async () => {
-    try {
-      // اگه سرور یا شبکه جواب نده، بعد از ۸ ثانیه ول کن و صفحه‌ی ورود رو نشون بده
-      // (قبلاً روی بعضی دستگاه‌ها این درخواست بی‌نهایت منتظر می‌موند و صفحه سیاه می‌موند)
-      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
-      const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null
-      let data = {}
-      try {
-        const res = await fetch('/api/auth/me', ctrl ? { signal: ctrl.signal } : undefined)
-        data = await res.json()
-      } finally {
-        if (timer) clearTimeout(timer)
-      }
-      setUser(data.user || null)
-    } catch {
-      setUser(null)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
   useEffect(() => {
-    refresh()
-  }, [refresh])
+    // اگه جواب نرسید، کسی که وارد بوده همون‌جا می‌مونه و بقیه صفحه‌ی ورود رو می‌بینن
+    stopCheck.current = watchAuth(
+      (next) => {
+        setUser(next)
+        setLoading(false)
+      },
+      () => setLoading(false)
+    )
+    return () => stopCheck.current?.()
+  }, [setUser])
 
   const login = useCallback(async (username, password) => {
     setLoginError('')
@@ -51,6 +45,9 @@ export function AuthProvider({ children }) {
       // آخرین بار قبل از لاگ‌اوت باز بود — وگرنه App.jsx با section ذخیره‌شده
       // تو localStorage مستقیم می‌ره تو همون بخش و هیچ‌وقت Home دیده نمی‌شه.
       localStorage.removeItem('fa_section')
+      // جواب دیررسِ بررسی قبل از ورود نباید کاربر تازه‌وارد رو بیرون کنه
+      stopCheck.current?.()
+      setLoading(false)
       setUser(data)
       setLoginOpen(false)
       return true
@@ -58,14 +55,15 @@ export function AuthProvider({ children }) {
       setLoginError('Failed to connect to server')
       return false
     }
-  }, [])
+  }, [setUser])
 
   const logout = useCallback(async () => {
+    stopCheck.current?.()
     try {
       await fetch('/api/auth/logout', { method: 'POST' })
     } catch {}
     setUser(null)
-  }, [])
+  }, [setUser])
 
   // اگه یه فراخوانی API با 401 برگرده (سشن منقضی شده)، همین تابع رو صدا بزن
   // تا هم وضعیت کاربر پاک بشه و هم مدال ورود باز بشه.

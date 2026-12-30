@@ -1,3 +1,4 @@
+import { savedCounts, saveCounts, watchCounts } from './utils/archiveCounts.js'
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
 import { sortArchiveByTitle } from './utils/archiveSort.js'
 import { createSearchCache } from './utils/searchCache.js'
@@ -63,20 +64,8 @@ export default function App() {
   // یه endpoint سبک (/api/films/counts) میاد، نه از فچ کامل allFilmsUnfiltered
   // (که برای ۱۷٬۰۰۰+ ردیف چند ده مگابایته و ممکنه fail بشه).
   // آخرین شمارش رو نگه می‌داریم تا دفعه‌ی بعد، قبل از رسیدن داده، «۰» دیده نشه
-  const [serverCounts, setServerCounts] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('fa_counts')) } catch { return null }
-  })
-  useEffect(() => {
-    fetch('/api/films/counts')
-      .then((r) => r.json())
-      .then((data) => {
-        if (data && typeof data === 'object' && !data.error) {
-          setServerCounts(data)
-          try { localStorage.setItem('fa_counts', JSON.stringify(data)) } catch {}
-        }
-      })
-      .catch(() => {})
-  }, [])
+  const [serverCounts, setServerCounts] = useState(savedCounts)
+  useEffect(() => watchCounts(setServerCounts), [])
   const [genres, setGenres] = useState([])
   const [decades, setDecades] = useState([])
   // درایوهای موجود برای دراپ‌داون فیلتر بالای صفحه — driveNumber می‌تونه
@@ -177,6 +166,28 @@ export default function App() {
   const [isWide, setIsWide] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(min-width: 900px)').matches
   )
+  // دکمه‌ی Back مرورگر: قبلاً هیچ بخشی تو تاریخچه نبود و Back کل سایت رو عوض یا از نو
+  // بار می‌کرد. حالا اول فیلم باز رو می‌بنده، بعد به بخش قبلی یا خانه برمی‌گرده.
+  const historyReady = useRef(false)
+  useEffect(() => {
+    const state = { faSection: section }
+    if (!historyReady.current) window.history.replaceState(state, '')
+    else if (window.history.state?.faSection !== section) window.history.pushState(state, '')
+    historyReady.current = true
+  }, [section])
+  const onBack = useRef(null)
+  onBack.current = (state) => {
+    if (!state || !('faSection' in state)) return
+    if (selected) {
+      window.history.pushState({ faSection: section }, '')
+      closeFilmModal()
+    } else if (state.faSection !== section) changeSection(state.faSection)
+  }
+  useEffect(() => {
+    const handler = (e) => onBack.current(e.state)
+    window.addEventListener('popstate', handler)
+    return () => window.removeEventListener('popstate', handler)
+  }, [])
   const [selectedPerson, setSelectedPerson] = useState(null)
   // وقتی از صفحه‌ی یه هنرمند رو یه فیلم کلیک می‌کنیم، اسم اون هنرمند رو اینجا
   // نگه می‌داریم تا با بستن FilmModal (ضربدر یا کلیک بیرون)، به‌جای اینکه کلاً
@@ -514,7 +525,7 @@ export default function App() {
     }
     const next = params.toString()
     const url = next ? `${window.location.pathname}?${next}` : window.location.pathname
-    window.history.replaceState(null, '', url)
+    window.history.replaceState(window.history.state, '', url)
   }, [selected, section, deepLinkReady])
 
   const deepLinkRestoredRef = useRef(false)
@@ -1131,6 +1142,9 @@ export default function App() {
   const { counts, homePosters, digitalPosters, physicalPosters, physicalSeriesPosters, digitalMoviePosters, digitalSeriesPosters } =
     useMemo(() => summarizeArchive(allFilmsUnfiltered), [allFilmsUnfiltered])
   const folderCounts = allFilmsUnfiltered.length ? counts : serverCounts
+  useEffect(() => {
+    if (allFilmsUnfiltered.length) saveCounts({ ...savedCounts(), ...counts })
+  }, [allFilmsUnfiltered, counts])
   const sectionPosters =
     section === 'physical'
       ? physicalPosters

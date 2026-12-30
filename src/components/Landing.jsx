@@ -1,3 +1,4 @@
+import { savedCounts, watchCounts } from '../utils/archiveCounts.js'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useTheme } from '../context/ThemeContext.jsx'
@@ -111,24 +112,20 @@ function PosterWallBackground() {
 export default function Landing() {
   const { openLogin } = useAuth()
   const { theme, setTheme } = useTheme()
-  const [counts, setCounts] = useState(null)
+  const [counts, setCounts] = useState(savedCounts)
   const [decades, setDecades] = useState(null)
   const [wordIdx, setWordIdx] = useState(0)
   const [newsOpen, setNewsOpen] = useState(false)
 
   useEffect(() => {
-    fetch('/api/films/counts')
-      .then((r) => r.json())
-      .then((data) => {
-        if (data && typeof data === 'object' && !data.error) setCounts(data)
-      })
-      .catch(() => {})
+    const stopCounts = watchCounts(setCounts)
     fetch('/api/decades')
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data)) setDecades(data)
       })
       .catch(() => {})
+    return stopCounts
   }, [])
 
   useEffect(() => {

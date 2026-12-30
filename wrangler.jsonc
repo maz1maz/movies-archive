@@ -10,6 +10,7 @@
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     // Same behavior as the SPA fallback redirect in netlify.toml:
     // unknown paths serve /index.html with a 200 status.
     "not_found_handling": "single-page-application",
@@ -19,7 +20,9 @@
     // even though fetch()-based /api/ calls from the app's own JS work fine.
     // This was why "Download Excel Export" / JSON backup downloaded the
     // app shell instead of an actual file.
-    "run_worker_first": ["/api/*"]
+    // /assets/*: a missing (old) bundle file must be a real 404, not index.html,
+    // which browsers would otherwise keep for 7 days (see serveAsset in worker.js).
+    "run_worker_first": ["/api/*", "/assets/*"]
   },
   "d1_databases": [
     {
