@@ -7,6 +7,7 @@ import { IconSearch } from './icons.jsx'
 import LandingShowcase from './LandingShowcase.jsx'
 import LandingSearch from './LandingSearch.jsx'
 import LandingNews from './LandingNews.jsx'
+import SureImage from './SureImage.jsx'
 import WEEKLY_FILMS from '../data/weekly.json'
 import './foyer.css'
 
@@ -21,6 +22,9 @@ const FEATURED = [
 const FIRST_WEEK = Date.UTC(2026, 11, 28)
 const WEEK_MS = 7 * 86400000
 const wrap = (i) => ((i % FEATURED.length) + FEATURED.length) % FEATURED.length
+
+// گوشی: عکس ایستاده
+const HERO = window.matchMedia('(max-width: 700px)').matches ? '/foyer/screen.webp' : '/foyer/library.webp'
 
 const TOURS = [
   { title: 'Discover Cinema', art: '/discover-banners/the-year-in-film.webp', text: 'Explore film movements, genres and the craft of filmmaking.' },
@@ -127,10 +131,7 @@ export default function Landing() {
 
       <main>
         <section className="foy-hero">
-          <picture>
-            <source media="(max-width: 700px)" srcSet="/foyer/screen.webp" />
-            <img fetchPriority="high" src="/foyer/library.webp" alt="" />
-          </picture>
+          <SureImage fetchPriority="high" src={HERO} alt="" />
           <div className="foy-copy">
             <h1 className="landing-h1">Cinefilm Archive</h1>
             <p>A lifetime of cinema, in one collection.</p>
@@ -154,7 +155,7 @@ export default function Landing() {
 
         <section id="featured" aria-label="Featured collection">
           <div className="foy-feature" key={featured.name}>
-            <img src={featured.art} alt="" />
+            <SureImage src={featured.art} alt="" />
             <div aria-live="polite">
               <small>Featured Collection</small>
               <h2>{featured.name}</h2>
@@ -183,7 +184,7 @@ export default function Landing() {
           <div className="foy-grid">
             {TOURS.map((t) => (
               <button type="button" key={t.title} onClick={() => setTour(t)} aria-haspopup="dialog">
-                <img loading="lazy" src={t.art} alt="" />
+                <SureImage loading="lazy" src={t.art} alt="" />
                 <span>{t.title}</span>
               </button>
             ))}
