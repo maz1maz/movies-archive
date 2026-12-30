@@ -1816,7 +1816,7 @@ async function handleFetch(request, env, ctx) {
         for (const film of candidates) {
           let total = null
           try {
-            total = await fetchTotalSeasons(film.title)
+            total = await fetchTotalSeasons(film)
           } catch {
             total = null
           }

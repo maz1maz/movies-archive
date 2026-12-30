@@ -82,23 +82,45 @@ function buildCandidates(title) {
   return [...new Set(candidates)]
 }
 
-async function findShow(title) {
+// حرف تعریف اول اسم مهم نیست (Flash = The Flash)
+const normName = (s) => String(s || '').toLowerCase().replace(/^(the|an?)\s+/, '').replace(/[^\p{L}\p{N}]/gu, '')
+
+// قبلاً فقط با عنوان جست‌وجو می‌شد و نتیجه‌ی اول برداشته می‌شد؛ برای سریال‌های هم‌نام
+// (مثلاً Flash ۱۹۹۵ در برابر The Flash ۲۰۱۴) اطلاعات و لینک IMDb سریال دیگه‌ای می‌نشست.
+// حالا اول شناسه‌ی IMDb، بعد عنوان + سال؛ وقتی مطمئن نیستیم null، تا OMDb با
+// شناسه یا عنوان+سال پیداش کنه.
+async function findShow({ title: rawTitle, year, imdbId }) {
+  const title = (rawTitle || '').trim()
+  const id = /^tt\d+$/.test(imdbId || '') ? imdbId : null
+  if (id) {
+    const show = await fetchJson(`${BASE}/lookup/shows?imdb=${id}`)
+    if (show?.id) return show
+  }
+  if (!title) return null
+
   const key = title.toLowerCase()
-  if (CORRECTIONS[key] != null) {
+  if (!id && CORRECTIONS[key] != null) {
     const show = await fetchJson(`${BASE}/shows/${CORRECTIONS[key]}`)
     if (show) return show
   }
 
+  // «... Season 3» سالِ همون فصله نه سال شروع سریال، پس سالش ملاک نیست
+  const wantedYear = cleanSearchTitle(title) === title ? parseInt(year, 10) || null : null
+  const yearOk = (show) => !wantedYear || Math.abs(parseInt(show.premiered, 10) - wantedYear) <= 1
+
   for (const candidate of buildCandidates(title)) {
     const results = await fetchJson(`${BASE}/search/shows?q=${encodeURIComponent(candidate)}`)
-    if (Array.isArray(results) && results.length) {
-      const correctionId = CORRECTIONS[key]
-      if (correctionId != null) {
-        const match = results.find((r) => r.show?.id === correctionId)
-        if (match) return match.show
-      }
-      return results[0].show
-    }
+    if (!Array.isArray(results)) continue
+    const shows = results.map((r) => r.show).filter(Boolean)
+    // شناسه داریم ولی TVMaze با اون پیداش نکرد: فقط سریالی که خودش شناسه نداره و
+    // نامش دقیقاً یکیه قبوله
+    const usable = shows.filter((s) => yearOk(s) && (!id || (!s.externals?.imdb && normName(s.name) === normName(candidate))))
+    // نام متفاوت فقط وقتی قبوله که ترجمه/نام دیگه باشه (Barbarians → Barbaren)، نه
+    // سریال دیگه‌ای که این عنوان بخشی از اسمشه (Flash → Flash Gordon)
+    const hit =
+      usable.find((s) => normName(s.name) === normName(candidate)) ||
+      usable.find((s) => !normName(s.name).includes(normName(candidate)))
+    if (hit) return hit
   }
   return null
 }
@@ -184,10 +206,7 @@ function extractCrewFields(crew, cast) {
 }
 
 export async function enrichSeriesFromTVMaze(film) {
-  const title = (film.title || '').trim()
-  if (!title) return film
-
-  const show = await findShow(title)
+  const show = await findShow(film)
   if (!show || !show.id) return film
 
   return applyShowData(film, show)
@@ -225,8 +244,8 @@ async function applyShowData(film, show) {
 // چند تا سریال که TVMaze شماره‌ی فصل نامرتب/تکراری برمی‌گردونه (مثلاً یه
 // «Special»های اضافی که فصل شمارش عادی رو به‌هم می‌زنه) اینجا دستی تصحیح
 // می‌شه؛ در غیر این صورت از بیشترین شماره‌ی فصل واقعی (غیر ویژه) استفاده می‌کنیم.
-export async function fetchTotalSeasons(title) {
-  const show = await findShow((title || '').trim())
+export async function fetchTotalSeasons(film) {
+  const show = await findShow(film)
   if (!show || !show.id) return null
   const seasons = await fetchJson(`${BASE}/shows/${show.id}/seasons`)
   if (!Array.isArray(seasons) || !seasons.length) return null
