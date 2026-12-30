@@ -4586,6 +4586,9 @@ body.light .header {
   font-size: 11px;
   color: var(--muted);
 }
+/* اسم فیلم فقط وقتی پوستر باز نشده دیده بشه، نه روی خود پوستر */
+img:not([style*="display: none"]) + .person-poster-fallback,
+img:not([style*="display: none"]) + .cine-poster-fallback { display: none; }
 .person-location-badge {
   position: absolute;
   bottom: 6px;
