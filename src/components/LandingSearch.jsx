@@ -130,8 +130,8 @@ function FilmCard({ film, onClose }) {
 }
 
 // جست‌وجوی صفحه‌ی ورود؛ بدون لاگین کار می‌کنه و سرور فقط اطلاعات عمومی فیلم رو می‌ده.
-// children (ردیف پوسترها) تا وقتی چیزی جست‌وجو نشده دیده می‌شه.
-export default function LandingSearch({ children, initialQuery = '' }) {
+// کادر روی عکس بالای صفحه‌ست و نتیجه‌ها تو resultsIn (نوار زیر عکس) باز می‌شن.
+export default function LandingSearch({ resultsIn, initialQuery = '' }) {
   const [query, setQuery] = useState(initialQuery)
   const [found, setFound] = useState({ term: '', films: [] })
   const [open, setOpen] = useState(null)
@@ -139,9 +139,9 @@ export default function LandingSearch({ children, initialQuery = '' }) {
   const active = term.length >= MIN_CHARS
   const boxRef = useRef(null)
 
-  // روی گوشی کادر پایین صفحه‌ست و نتیجه‌ها زیر کیبورد می‌موندن
+  // کادر بیاد بالای صفحه تا نتیجه‌های زیر عکس (و بالای کیبورد گوشی) دیده بشن
   useEffect(() => {
-    if (active && window.matchMedia('(max-width: 900px)').matches) boxRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    if (active) boxRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }, [active])
 
   useEffect(() => {
@@ -190,7 +190,7 @@ export default function LandingSearch({ children, initialQuery = '' }) {
           </button>
         )}
       </label>
-      {active ? (
+      {active && resultsIn && createPortal(
         <div className="landing-results">
           <div role="status">{status && <p>{status}</p>}</div>
           {!pending && found.films.length > 0 && (
@@ -204,9 +204,8 @@ export default function LandingSearch({ children, initialQuery = '' }) {
               ))}
             </div>
           )}
-        </div>
-      ) : (
-        children
+        </div>,
+        resultsIn
       )}
       {open && <FilmCard film={open} onClose={() => setOpen(null)} />}
     </>

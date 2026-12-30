@@ -64,6 +64,7 @@ export default function Landing() {
   const [newsOpen, setNewsOpen] = useState(false)
   const [tour, setTour] = useState(null)
   const [search, setSearch] = useState({ title: '', rev: 0 })
+  const [resultsEl, setResultsEl] = useState(null)
   const [week, setWeek] = useState(() => wrap(Math.floor((Date.now() - FIRST_WEEK) / WEEK_MS)))
   const featured = FEATURED[week]
 
@@ -93,10 +94,10 @@ export default function Landing() {
 
   const goSearch = (title = '') => {
     setSearch((s) => ({ title, rev: s.rev + 1 }))
-    requestAnimationFrame(() => {
-      document.getElementById('catalogue')?.scrollIntoView({ block: 'start' })
-      document.querySelector('#catalogue input')?.focus({ preventScroll: true })
-    })
+    // با عنوان: خود کادر جست‌وجو نتیجه‌ها رو تو دید میاره (بدون باز شدن کیبورد گوشی)
+    if (title) return
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    requestAnimationFrame(() => document.querySelector('.foy-copy input')?.focus({ preventScroll: true }))
   }
   const openNews = () => {
     setNewsOpen(true)
@@ -135,6 +136,7 @@ export default function Landing() {
           <div className="foy-copy">
             <h1 className="landing-h1">Cinefilm Archive</h1>
             <p>A lifetime of cinema, in one collection.</p>
+            <LandingSearch key={search.rev} initialQuery={search.title} resultsIn={resultsEl} />
             <div>
               <button type="button" className="foy-btn gold" onClick={openLogin}>Enter Archive</button>
               <a className="foy-btn" href="#featured">
@@ -143,6 +145,8 @@ export default function Landing() {
             </div>
           </div>
         </section>
+
+        <div className="foy-results" ref={setResultsEl} />
 
         <dl className="foy-stats">
           {stats.map(([label, value]) => (
@@ -178,9 +182,6 @@ export default function Landing() {
 
         <section id="explore">
           <h2>Explore the Archive</h2>
-          <div id="catalogue">
-            <LandingSearch key={search.rev} initialQuery={search.title} />
-          </div>
           <div className="foy-grid">
             {TOURS.map((t) => (
               <button type="button" key={t.title} onClick={() => setTour(t)} aria-haspopup="dialog">
