@@ -99,4 +99,6 @@
 /* نتیجه‌های جست‌وجو اینجا عرض کل صفحه رو دارن؛ سه ستون یعنی پوستر غول‌پیکر */
 .foyer .landing-results-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 @media(max-width:700px){.foyer .landing-results-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.foy-copyright{display:block;margin-top:44px;color:#b9ad9a;font-size:13px}
+.foy-footer .copyright{margin-top:56px;padding-top:28px;border-top:1px solid var(--edge);color:#b9ad9a}
+.foy-footer .copyright strong{color:var(--brass)}
+.foy-footer .copyright small{color:inherit;font-size:12px;letter-spacing:0;text-transform:none}

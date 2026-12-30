@@ -13098,3 +13098,7 @@ body.light .letterboxd-tag-val { color: #04702f; }
 /* SureImage: عکس تا کامل نرسیده دیده نمی‌شه */
 img.sure-image { opacity: 0; transition: opacity 0.5s, transform 0.5s; }
 img.sure-image[data-shown='true'] { opacity: 1; }
+
+.copyright { display: grid; gap: 6px; justify-items: center; text-align: center; font-size: 13px; line-height: 1.55; }
+.copyright strong { font: 400 20px/1.2 var(--font-display); }
+.copyright small { max-width: 60ch; font-size: 12px; opacity: 0.85; text-wrap: balance; }
