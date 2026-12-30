@@ -1,4 +1,5 @@
 import { proxyImg } from '../utils/proxyImg.js'
+import { closeTitles, groupCopies } from '../utils/homeSearch.js'
 import { useEffect, useMemo, useState } from 'react'
 import { IconLayers, IconTV, IconBarChart, IconDisc, IconStar, IconFilm, IconSearch, IconClose, IconSparkles, IconNewspaper, IconChevronRight, IconTrophy, IconMasks, IconGear } from './icons.jsx'
 import PosterCollage from './PosterCollage.jsx'
@@ -36,11 +37,20 @@ function matchScore(film, q, wordBoundaryRe, compact) {
   return 0
 }
 
-function badgeFor(film, hasBoth) {
-  if (hasBoth) return `Physical + Digital · ${film.itemType === 'series' ? 'Series' : 'Movie'}`
-  const media = film.mediaType === 'digital' ? 'Digital' : 'Physical'
-  const kind = film.itemType === 'series' ? 'Series' : 'Movie'
-  return `${media} · ${kind}`
+function badgeFor(copies) {
+  const count = (n, label) => (n ? `${label}${n > 1 ? ` ×${n}` : ''}` : '')
+  const digital = copies.filter((f) => f.mediaType === 'digital').length
+  const media = [count(copies.length - digital, 'Physical'), count(digital, 'Digital')].filter(Boolean).join(' + ')
+  return `${media} · ${copies[0].itemType === 'series' ? 'Series' : 'Movie'}`
+}
+
+// نسخه‌های یک فیلم یه ردیف می‌شن و به رکورد فیزیکال لینک می‌دن (FilmModal خودش
+// نسخه‌ی دیگه رو هم نشون می‌ده)
+function toRows(films) {
+  return groupCopies(films).slice(0, 30).map((copies) => ({
+    film: copies.find((f) => f.mediaType !== 'digital') || copies[0],
+    badge: badgeFor(copies),
+  }))
 }
 
 // صفحه‌ی اول: مسیرهای مستقیم — فیزیکی فیلم/سریال، دیجیتال فیلم/سریال،
@@ -71,20 +81,26 @@ export default function FolderNav({
   // از خود سرور می‌پرسیم. قبلاً تو این مدت به‌اشتباه «No matches» نشون داده می‌شد.
   const archiveReady = Array.isArray(allFilms) && allFilms.length > 0
   const term = query.trim()
-  const [remote, setRemote] = useState({ term: '', films: [], error: false })
+  const [remote, setRemote] = useState({ term: '', films: [], similar: [], error: false })
   useEffect(() => {
     if (archiveReady || term.length < 2) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      const params = new URLSearchParams({ q: term, limit: '60', offset: '0' })
-      fetch('/api/films?' + params, { signal: controller.signal })
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-        .then((rows) => {
-          if (!Array.isArray(rows)) throw new Error('Invalid response')
-          if (!controller.signal.aborted) setRemote({ term, films: rows, error: false })
+      const params = new URLSearchParams({ q: term, sort: 'relevance', limit: '80', offset: '0' })
+      const load = async (url) => {
+        const r = await fetch(url, { signal: controller.signal })
+        const rows = r.ok ? await r.json() : null
+        if (!Array.isArray(rows)) throw new Error('Invalid response')
+        return rows
+      }
+      load('/api/films?' + params)
+        .then(async (films) => {
+          // نتیجه‌ای نبود: شاید غلط املایی باشه
+          const similar = films.length ? [] : await load('/api/films/similar?' + new URLSearchParams({ q: term })).catch(() => [])
+          if (!controller.signal.aborted) setRemote({ term, films, similar, error: false })
         })
         .catch(() => {
-          if (!controller.signal.aborted) setRemote({ term, films: [], error: true })
+          if (!controller.signal.aborted) setRemote({ term, films: [], similar: [], error: true })
         })
     }, 350)
     return () => {
@@ -106,30 +122,14 @@ export default function FolderNav({
       if (score > 0) scored.push({ film, score })
     }
     scored.sort((a, b) => b.score - a.score)
-    // فیزیکال و دیجیتالِ همون عنوان (همون سال) دو ردیف جدا تو نتایج بودن —
-    // یکی می‌کنیم، بج «Physical + Digital» نشون می‌ده و به رکورد فیزیکال
-    // لینک می‌ده (FilmModal خودش نسخه‌ی دیگه رو هم از sibling lookup نشون می‌ده).
-    const groups = new Map()
-    const order = []
-    for (const { film: f } of scored) {
-      const key = `${(f.title || '').trim().toLowerCase()}|${f.year || ''}`
-      if (!groups.has(key)) {
-        groups.set(key, [])
-        order.push(key)
-      }
-      groups.get(key).push(f)
-    }
-    const deduped = []
-    for (const key of order) {
-      if (deduped.length === 30) break
-      const group = groups.get(key)
-      const physical = group.find((f) => f.mediaType !== 'digital')
-      const digital = group.find((f) => f.mediaType === 'digital')
-      const primary = physical || digital
-      deduped.push({ ...primary, __hasBoth: Boolean(physical && digital) })
-    }
-    return deduped
+    return toRows(scored.map((x) => x.film))
   }, [query, searchFilms])
+
+  // «Momento» → Memento: فقط وقتی هیچ نتیجه‌ای نیست
+  const suggestions = useMemo(() => {
+    if (term.length < 4 || results.length || !Array.isArray(searchFilms)) return []
+    return toRows(archiveReady ? closeTitles(allFilms, term) : remote.similar)
+  }, [term, results, searchFilms, archiveReady, allFilms, remote])
 
   const searching = query.trim().length >= 2
 
@@ -191,31 +191,32 @@ export default function FolderNav({
 
             {searching && (
               <div className="folder-nav-search-results">
-                {results.length === 0 ? (
+                {results.length === 0 && (
                   <p className="folder-nav-search-empty" role="status">
                     {remotePending
                       ? 'Searching…'
                       : !archiveReady && remote.error
                       ? 'Search failed. Check your connection and try again.'
+                      : suggestions.length
+                      ? `No exact match for “${term}”. Did you mean:`
                       : 'No matches in the whole archive.'}
                   </p>
-                ) : (
-                  results.map((f) => (
-                    <button key={f.id} type="button" className="folder-nav-search-row" onClick={() => onOpenFilm(f)}>
-                      {f.poster ? (
-                        <img src={proxyImg(f.poster)} alt="" className="folder-nav-search-poster" />
-                      ) : (
-                        <span className="folder-nav-search-poster folder-nav-search-poster-empty" />
-                      )}
-                      <span className="folder-nav-search-info">
-                        <span className="folder-nav-search-title">
-                          {f.title} {f.year ? <span className="folder-nav-search-year">({f.year})</span> : null}
-                        </span>
-                        <span className="folder-nav-search-badge">{badgeFor(f, f.__hasBoth)}</span>
-                      </span>
-                    </button>
-                  ))
                 )}
+                {(results.length ? results : suggestions).map(({ film: f, badge }) => (
+                  <button key={f.id} type="button" className="folder-nav-search-row" onClick={() => onOpenFilm(f)}>
+                    {f.poster ? (
+                      <img src={proxyImg(f.poster)} alt="" className="folder-nav-search-poster" />
+                    ) : (
+                      <span className="folder-nav-search-poster folder-nav-search-poster-empty" />
+                    )}
+                    <span className="folder-nav-search-info">
+                      <span className="folder-nav-search-title">
+                        {f.title} {f.year ? <span className="folder-nav-search-year">({f.year})</span> : null}
+                      </span>
+                      <span className="folder-nav-search-badge">{badge}</span>
+                    </span>
+                  </button>
+                ))}
               </div>
             )}
           </div>

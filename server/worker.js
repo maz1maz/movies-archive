@@ -8,6 +8,7 @@ import { withMetadataCache } from './lib/metadataFetch.js'
 // Handles all /api/* routes using D1 for persistent storage.
 import { json, rowToFilm, normalizeTitle, EDITABLE, ENRICHABLE_FIELDS, isEmptyMetadata, countSeasonsFromText, decodeHtmlEntities } from './helpers.js'
 import { enrichFilm } from './omdb.js'
+import { words, closeTitles } from '../src/utils/homeSearch.js'
 import { fetchTotalSeasons, enrichSeriesFromTVMazeById, fetchTvMazePersonUpcoming } from './tvmaze.js'
 import * as XLSX from 'xlsx'
 import { archivePageResponse, browseTotalKey } from './lib/archiveCache.js'
@@ -1068,6 +1069,15 @@ async function handleFetch(request, env, ctx) {
         else if (effectiveSort === 'rating') sql += ' ORDER BY rating DESC'
         else if (effectiveSort === 'shelf') sql += ' ORDER BY shelf ASC'
         else if (effectiveSort === 'random') sql += ' ORDER BY RANDOM()'
+        else if (effectiveSort === 'relevance' && q && !parseInt(offset, 10)) {
+          // جست‌وجوی خانه: عنوان دقیق، بعد شروع‌شونده، بعد شروع کلمه — وگرنه با LIMIT،
+          // «Me» فقط الفبایی‌ها (100 Meters، 12 Angry Men) رو می‌داد
+          const ql = q.toLowerCase()
+          sql += ` ORDER BY CASE WHEN ? IN (LOWER(title), LOWER(originalTitle)) THEN 0
+            WHEN LOWER(title) LIKE ? OR LOWER(originalTitle) LIKE ? THEN 1
+            WHEN LOWER(title) LIKE ? THEN 2 ELSE 3 END, title COLLATE NOCASE ASC`
+          params.push(ql, `${ql}%`, `${ql}%`, `% ${ql}%`)
+        }
         else if (effectiveSort === 'title_az') {
           // مرتب‌سازی الفبایی، نادیده گرفتن «The» ابتدای عنوان (مثلاً
           // "The Godfather" باید زیر G بره نه T)
@@ -1159,6 +1169,24 @@ async function handleFetch(request, env, ctx) {
       if (method === 'GET' && pathname === '/api/films/delta') {
         const delta = await filmDelta(db, url.searchParams.get('since'), parseFilmRow)
         return json(delta, 200, { ...corsHeaders, 'Cache-Control': 'private, no-store' })
+      }
+
+      // ---- GET /api/films/similar?q= — عنوان‌های نزدیک به یه املای غلط (Momento → Memento) ----
+      // کاندیدها از ایندکس trigram میان (نه اسکن کل جدول)، بعد فاصله‌ی املایی سنجیده می‌شه.
+      if (method === 'GET' && pathname === '/api/films/similar') {
+        const term = (url.searchParams.get('q') || '').slice(0, 60)
+        const grams = [...new Set(words(term).flatMap((w) => Array.from({ length: Math.max(0, w.length - 2) }, (_, i) => w.slice(i, i + 3))))]
+        if (!grams.length) return json([], 200, corsHeaders)
+        const match = `{title originalTitle} : (${grams.map((g) => `"${g}"`).join(' OR ')})`
+        const near = await db
+          .prepare('SELECT f.id, f.title, f.originalTitle FROM films_fts JOIN films f ON f.rowid = films_fts.rowid WHERE films_fts MATCH ? ORDER BY rank LIMIT 300')
+          .bind(match)
+          .all()
+        const ids = closeTitles(near.results || [], term).map((f) => f.id)
+        if (!ids.length) return json([], 200, corsHeaders)
+        const rows = await db.prepare(`SELECT * FROM films WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()
+        const byId = new Map((rows.results || []).map((r) => [r.id, r]))
+        return json(ids.filter((id) => byId.has(id)).map((id) => parseFilmRow(byId.get(id))), 200, { ...corsHeaders, 'Cache-Control': 'private, no-store' })
       }
 
       // ---- GET /api/films/chunk?after=<rowid>&limit=N ----
