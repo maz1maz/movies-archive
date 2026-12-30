@@ -1,3 +1,4 @@
+import { readPage } from '../utils/readArchive.js'
 import MobileShelf from './MobileShelf.jsx'
 import { shelfWindow } from '../utils/shelfWindow.js'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -84,10 +85,8 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
     if (!waiting || !spotKey) return
     const controller = new AbortController()
     setSpot({ key: spotKey, films: null, error: false })
-    fetch('/api/shelf/films?' + new URLSearchParams({ closet, row, shelf }), { signal: controller.signal })
-      .then(async (r) => {
-        const rows = r.ok ? await r.json() : null
-        if (!Array.isArray(rows)) throw new Error('Invalid response')
+    readPage('/api/shelf/films?' + new URLSearchParams({ closet, row, shelf }), controller.signal, (url, options) => fetch(url, { ...options, priority: 'high' }), 12000)
+      .then((rows) => {
         if (!controller.signal.aborted) setSpot({ key: spotKey, films: rows, error: false })
       })
       .catch(() => {

@@ -4,6 +4,7 @@ import { sortArchiveByTitle } from './utils/archiveSort.js'
 import { createSearchCache } from './utils/searchCache.js'
 import { summarizeArchive } from './utils/archiveSummary.js'
 import { syncArchive, readPage } from './utils/readArchive.js'
+import { archiveIsSaved, archiveStore } from './utils/archiveStore.js'
 import Header from './components/Header.jsx'
 import FilmGrid from './components/FilmGrid.jsx'
 import FilmList from './components/FilmList.jsx'
@@ -43,7 +44,7 @@ const DiscoverHub = lazy(() => import('./components/DiscoverHub.jsx'))
 const DiscoverPanel = lazy(() => import('./components/DashboardDiscoverPanel.jsx'))
 
 export default function App() {
-  const { isGuest, isViewer, isAdmin, openLogin } = useAuth()
+  const { user, isGuest, isViewer, isAdmin, openLogin } = useAuth()
   const [films, setFilms] = useState([])
   // نسخه‌ی فیلترنشده و کامل آرشیو - فقط برای جستجوی «این بازیگر/کارگردان
   // چندتا فیلم داره» توی PersonModal، چون films (بالا) بسته به فیلترهای
@@ -439,11 +440,10 @@ export default function App() {
       .catch(() => {})
     const timer = setTimeout(() => {
       if (!archiveRequest.current) loadAllFilmsUnfiltered()
-    }, 3000)
+    }, archiveIsSaved() ? 0 : 3000)
     return () => {
       clearTimeout(timer)
       archiveRequest.current?.abort()
-      shelfRequest.current?.abort()
     }
   }, [])
 
@@ -458,23 +458,16 @@ export default function App() {
       .catch(() => {})
   }
 
-  // قفسه‌ها فقط فیلم‌های فیزیکی لازم دارن (~۷ هزار ردیف). فچ کل آرشیو (۱۸ هزار+، ~۴۰ مگ)
-  // گاهی روی Worker با exceededMemory می‌ترکه و قفسه خالی می‌شد؛ این لیست سبک‌تره.
   const archiveRequest = useRef(null)
   const snapshot = useRef(null)
-  const shelfRequest = useRef(null)
+  const store = useRef(null)
+  store.current ||= archiveStore(user?.id)
 
-  // فقط هنگام باز کردن قفسه، اطلاعات تازه را جداگانه می‌گیریم.
+  // با باز شدن قفسه‌ها فقط تغییرهای تازه گرفته می‌شه. قبلاً همه‌ی بلوری‌ها (چند مگابایت) جدا هم
+  // دانلود می‌شد و خودِ قفسه‌ی انتخاب‌شده پشتش گیر می‌کرد.
   useEffect(() => {
-    if (!showLocationBrowser) return
-    const controller = new AbortController()
-    shelfRequest.current = controller
-    readPage('/api/films?mediaType=physical&order=none', controller.signal)
-      .then(rows => {
-        if (!controller.signal.aborted && Array.isArray(rows)) setPhysicalFilms(sortArchiveByTitle(rows))
-      })
-      .catch(error => { if (!controller.signal.aborted) console.warn(error) })
-    return () => controller.abort()
+    if (showLocationBrowser && !archivePending) loadAllFilmsUnfiltered()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showLocationBrowser])
 
   const loadAllFilmsUnfiltered = async () => {
@@ -484,9 +477,16 @@ export default function App() {
     const controller = new AbortController()
     archiveRequest.current = controller
     try {
-      const result = await syncArchive(snapshot.current, controller.signal)
+      const result = await syncArchive(snapshot.current, controller.signal, fetch, {
+        store: store.current,
+        onSaved: (saved) => {
+          if (controller.signal.aborted) return
+          snapshot.current = saved
+          setAllFilmsUnfiltered(saved.films)
+          setArchivePending(false)
+        },
+      })
       if (controller.signal.aborted) return
-      shelfRequest.current?.abort()
       setPhysicalFilms([])
       snapshot.current = result.revision == null ? null : result
       setAllFilmsUnfiltered(result.films)
