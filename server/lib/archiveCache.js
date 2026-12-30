@@ -19,7 +19,10 @@ export async function archivePageResponse(request, films, extraHeaders) {
   headers.append('Vary', 'Cookie, Authorization')
   headers.set('Cache-Control', 'private, no-cache, must-revalidate')
   headers.set('ETag', etag)
-  if (request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers })
+  // Cloudflare موقع فشرده‌سازی ETag رو ضعیف می‌کنه (W/"...")؛ با مقایسه‌ی دقیق هیچ‌وقت 304
+  // نمی‌دادیم و مرورگر هر بار کل آرشیو (~۱۰ مگابایت فشرده) رو دوباره می‌گرفت.
+  const known = (request.headers.get('If-None-Match') || '').split(',').map(t => t.trim().replace(/^W\//, ''))
+  if (known.includes(etag)) return new Response(null, { status: 304, headers })
   headers.set('Content-Type', 'application/json; charset=utf-8')
   return new Response(body, { headers })
 }
