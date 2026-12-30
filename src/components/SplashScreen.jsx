@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 
-const HOLD_MS = 4200
-const FADE_MS = 650
+// عکس شروع در مجموع حدود یک ثانیه؛ قبلاً نزدیک ۵ ثانیه بود و سایت رو کند نشون می‌داد
+const HOLD_MS = 650
+const FADE_MS = 350
 const VIDEO_TIMEOUT_MS = 8000
 
 export default function SplashScreen() {

@@ -8367,7 +8367,7 @@ body.light .spine-theme-wood .spine-shelf-board {
   overflow: hidden;
   background: #0b0c10;
   opacity: 1;
-  transition: opacity 650ms ease;
+  transition: opacity 350ms ease;
 }
 .splash-screen.splash-fading {
   opacity: 0;
@@ -8381,7 +8381,7 @@ body.light .spine-theme-wood .spine-shelf-board {
   object-fit: cover;
   background: #0b0c10;
   display: block;
-  animation: splash-image-in 4200ms ease both;
+  animation: splash-image-in 1000ms ease both;
 }
 
 .splash-video {
