@@ -13060,3 +13060,15 @@ body.light .letterboxd-tag-val { color: #04702f; }
 }
 /* نوشته‌ی خاکستری روی کاشی طلاییِ زیر ماوس یا انگشت خوانا نبود */
 .sc-page .sc-grid-cards > button:is(:hover, [aria-pressed=true]) > * { color: inherit; }
+
+/* دکمه‌ی انتخاب‌شده با کیبورد: خط پیش‌فرض مرورگر روی تم تیره تقریباً سیاه و نامرئی بود */
+:where(button, a, select, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+
+/* ---------- تلویزیون (کلاس tv رو utils/tvNav.js می‌ذاره) ---------- */
+.tv :focus { outline: 3px solid #ffd65a !important; outline-offset: 3px !important; }
+.tv .grid > .card:focus, .tv .folder-card:focus, .tv .discover-hub-card:focus { box-shadow: 0 0 0 7px rgba(255, 214, 90, 0.28); }
+/* تاری پس‌زمینه و درخشش چرخان روی پردازنده‌ی تلویزیون سنگینه */
+.tv *, .tv *::before, .tv *::after { backdrop-filter: none !important; }
+.tv .card::after { animation: none !important; }
+.tv .header { background: var(--bg); }
+.tv .modal-overlay { background: rgba(0, 0, 0, 0.88); }

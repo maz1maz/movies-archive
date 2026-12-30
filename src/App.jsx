@@ -1,3 +1,5 @@
+import { isTvApp } from './utils/tvNav.js'
+import { closeTopLayer } from './utils/layers.js'
 import { savedCounts, saveCounts, watchCounts } from './utils/archiveCounts.js'
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
 import { sortArchiveByTitle } from './utils/archiveSort.js'
@@ -173,14 +175,21 @@ export default function App() {
   const historyReady = useRef(false)
   useEffect(() => {
     const state = { faSection: section }
-    if (!historyReady.current) window.history.replaceState(state, '')
+    if (!historyReady.current) {
+      // اپ تلویزیون روی آخرین بخش باز می‌شه؛ بدون یک خانه زیرش، اولین Back کل اپ رو می‌بست
+      const fresh = isTvApp() && !window.history.state
+      window.history.replaceState(fresh ? { faSection: null } : state, '')
+      if (fresh) window.history.pushState(state, '')
+    }
     else if (window.history.state?.faSection !== section) window.history.pushState(state, '')
     historyReady.current = true
   }, [section])
   const onBack = useRef(null)
   onBack.current = (state) => {
     if (!state || !('faSection' in state)) return
-    if (selected) {
+    // هر چیز بازی (هنرمند، قفسه‌ها، منو…) اول بسته بشه، نه اینکه صفحه‌ی زیرش عوض بشه
+    if (closeTopLayer()) window.history.pushState({ faSection: section }, '')
+    else if (selected) {
       window.history.pushState({ faSection: section }, '')
       closeFilmModal()
     } else if (state.faSection !== section) changeSection(state.faSection)

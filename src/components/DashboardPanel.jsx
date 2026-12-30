@@ -261,7 +261,7 @@ export default function DashboardPanel({ mode = 'insights', initialTab, films, o
     <div className={`dashboard-panel dashboard-mode-${mode}`}>
       <div className="container">
         <div className="dashboard-topbar">
-          <button className="btn btn-ghost folder-back" onClick={() => (hubMode && tab ? setTab(null) : onBack())}>
+          <button className="btn btn-ghost folder-back" data-inner-back={hubMode && tab ? '' : undefined} onClick={() => (hubMode && tab ? setTab(null) : onBack())}>
             ← Back
           </button>
           {setTheme && (

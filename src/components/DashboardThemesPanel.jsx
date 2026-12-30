@@ -94,7 +94,7 @@ export default function DashboardThemesPanel({ films: allFilms, onOpenFilm }) {
     return (
       <div className="oscars-panel">
         <div className="card oscars-controls">
-          <button className="btn btn-ghost" onClick={() => setPicked(null)}>← Back</button>
+          <button className="btn btn-ghost" data-inner-back="" onClick={() => setPicked(null)}>← Back</button>
         </div>
         <section>
           <h2>{picked.label} — {picked.films.length} film{picked.films.length === 1 ? '' : 's'}</h2>

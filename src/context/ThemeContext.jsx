@@ -1,10 +1,11 @@
+import { isTvApp } from '../utils/tvNav.js'
 import { createContext, useContext, useEffect, useState } from 'react'
 
 const ThemeContext = createContext(null)
 
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(
-    () => localStorage.getItem('fa_theme') || (window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+    () => localStorage.getItem('fa_theme') || (!isTvApp() && window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
   )
 
   useEffect(() => {
