@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { readAudit, trashFilm, restoreTrashedFilm } from '../server/lib/filmTrash.js'
+import { mergeCopies } from '../server/lib/mergeCopies.js'
 import { checkProtection, protectionStatus } from '../server/lib/protection.js'
 import { runDailyBackup } from '../server/lib/backup.js'
 import worker from '../server/worker.js'
@@ -122,4 +123,31 @@ test('بازیابی و وضعیت بکاپ برای حساب غیرمدیر م�
       assert.equal(response.status, 403)
     }
   }
+})
+
+test('ادغام دو ثبت دیجیتال: درایوها جمع می‌شوند، چیزی گم نمی‌شود و کارت دیگر قابل بازیابی است', async t => {
+  const { sql, db } = await database(t)
+  const add = (id, title, drive, more = {}) => {
+    const f = { id, title, year: 2016, imdbId: 'tt9', mediaType: 'digital', itemType: 'movie', driveNumber: drive, ...more }
+    sql.prepare(`INSERT INTO films(${Object.keys(f).join(',')}) VALUES(${Object.keys(f).map(() => '?').join(',')})`).run(...Object.values(f))
+  }
+  add('a', '100 Meters', '8, Drive 2', { myNotes: 'one' })
+  add('b', '100 metros', 'Drive 12,8', { watched: 1, myRating: 4, myNotes: 'two', studio: 'Filmax' })
+  add('p', '100 Meters', null, { mediaType: 'physical' })
+  add('s', '100 Meters', 'Drive 1', { itemType: 'series' })
+  add('z', 'Alien 3', 'Drive 1', { year: 1992 })
+  add('l', 'The 100 Meters', 'Drive 1', { imdbId: 'tt10' })
+  const get = id => sql.prepare('SELECT * FROM films WHERE id=?').get(id)
+  for (const other of ['p', 's', 'z', 'l', 'none']) assert.notEqual((await mergeCopies(db, 'a', [other], 'u')).status, 200)
+  assert.equal(get('a').driveNumber, '8, Drive 2')
+  const result = await mergeCopies(db, 'a', ['b'], 'u')
+  assert.equal(result.status, 200)
+  const a = get('a')
+  assert.deepEqual([a.title, a.driveNumber, a.watched, a.myRating, a.myNotes, a.studio], ['100 Meters', 'Drive 2, Drive 8, Drive 12', 1, 4, 'one\ntwo', 'Filmax'])
+  assert.equal(get('b'), undefined)
+  const audit = await readAudit(db, new URLSearchParams())
+  assert.ok(!JSON.stringify(audit).includes('two'))
+  const [item] = await readAudit(db, new URLSearchParams('trash=1'))
+  assert.equal(await restoreTrashedFilm(db, item.id, 'u'), 'b')
+  assert.equal(get('b').driveNumber, 'Drive 12,8')
 })

@@ -13123,3 +13123,19 @@ img.sure-image[data-shown='true'] { opacity: 1; }
 .copyright { display: grid; gap: 6px; justify-items: center; text-align: center; font-size: 13px; line-height: 1.55; }
 .copyright strong { font: 400 20px/1.2 var(--font-display); }
 .copyright small { font-size: 10.5px; line-height: 1.5; opacity: 0.85; text-wrap: balance; }
+
+/* Duplicates: یکی کردن ثبت‌های تکراری دیجیتال */
+.dup-merge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.dup-merge strong { color: var(--text); }
+.dup-merge .btn { margin-inline-start: auto; }
+.dup-note { margin: 14px 0 0; font-size: 13px; color: var(--text); }
+.oscars-category-block input[type="radio"] { accent-color: var(--accent); flex: none; }
