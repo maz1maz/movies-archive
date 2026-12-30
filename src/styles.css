@@ -181,6 +181,7 @@ body.light .header {
   display: flex;
   flex-direction: row;
   align-items: center;
+  align-self: center; /* هم‌تراز با دکمه‌های کنارش */
   gap: 10px;
   flex: 0 0 auto;
 }
