@@ -13072,3 +13072,25 @@ body.light .letterboxd-tag-val { color: #04702f; }
 .tv .card::after { animation: none !important; }
 .tv .header { background: var(--bg); }
 .tv .modal-overlay { background: rgba(0, 0, 0, 0.88); }
+/* صفحه‌ی تلویزیون فقط ۹۶۰×۵۴۰ واحد CSSه: خانه کامل جا بشه و فهرست بیشتر از یک ردیف داشته باشه.
+   نوشته‌ها از ۱۲ (= ۲۴ پیکسل واقعی) ریزتر نمی‌شن تا از دور خونده بشن. */
+@media (max-width: 1100px) {
+  .tv .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; padding: 16px 0 28px; }
+  .tv .grid > .card .card-title { font-size: 13px; }
+  .tv .grid > .card .rating-badge { padding: 2px 6px; }
+  .tv .grid > .card .watched-badge { font-size: 9.5px; letter-spacing: 0; padding: 3px 6px; right: 6px; max-width: none; }
+  .tv .folder-nav { padding: 14px 24px; min-height: 100vh; }
+  .tv .folder-nav-content { padding-top: 0; padding-bottom: 0; }
+  .tv .marquee-band { grid-template-columns: 170px minmax(0, 1fr); gap: 14px 24px; padding: 16px 24px 18px; }
+  .tv .folder-nav-title { font-size: 26px; }
+  .tv .folder-nav-logo { width: 72px; height: auto; }
+  .tv .folder-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .tv .folder-card { padding: 12px; gap: 10px; min-height: 74px; }
+  .tv .folder-icon { width: 40px; height: 40px; flex: 0 0 40px; }
+  .tv .folder-card-text h2 { font-size: 15px; }
+  .tv .folder-card-text p { font-size: 12px; }
+  .tv .folder-card-chevron { display: none; }
+  .tv .folder-admin-gear, .tv .folder-admin-gear.folder-theme-toggle { top: auto; bottom: 18px; left: 114px; right: auto; z-index: 3; }
+  .tv .folder-admin-gear.folder-theme-toggle { left: 62px; }
+  .tv .modal-cine { width: 94vw; max-width: 94vw; max-height: 96vh; }
+}

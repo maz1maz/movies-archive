@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { IconStar, IconPin, IconDisc, IconClapper } from './icons.jsx'
 import StarRating from './StarRating.jsx'
 import { proxyImg } from '../utils/proxyImg.js'
+import { isTvApp } from '../utils/tvNav.js'
 import { parseDriveNumbers, driveLabel, driveSortValue } from '../utils/driveDisplay.js'
 
 // پالت رنگی برای کارت‌هایی که پوستر ندارن
@@ -41,8 +42,8 @@ export default function FilmCard({ film, onSelect, onToggleWatch, hasBluray, has
   })()
   const hasLocation = isDigital ? driveDisplay : film.closet || film.shelf || film.row
 
-  // پوسترهای جایگزین (از TMDB) — فقط وقتی کارت واقعاً تو دیدرسه fetch می‌شن
-  // (IntersectionObserver)، تا برای صدها کارت خارج از صفحه درخواست الکی نره.
+  // پوسترهای جایگزین (از TMDB) — فقط وقتی کارت فعال شد (هاور یا وسط صفحه) یا پوسترش خراب بود
+  // fetch می‌شن. قبلاً هر کارتِ تو دید دو درخواست اضافه می‌فرستاد و پشت اینترنت کند جلوی پوسترها صف می‌بستن.
   // فقط با هاور موس می‌چرخن (نه خودکار همیشه) تا صفحه اذیت‌کننده نشه.
   const cardRef = useRef(null)
   const [altPosters, setAltPosters] = useState(null)
@@ -50,6 +51,9 @@ export default function FilmCard({ film, onSelect, onToggleWatch, hasBluray, has
   // پوستر اصلی لود نشد (لینک مرده): به‌جاش پوسترهای جایگزین، و به سرور گزارش می‌شه
   // تا (بعد از تأیید خرابی) برای همیشه با اولین جایگزین عوض بشه
   const [mainBroken, setMainBroken] = useState(false)
+  // قطعی موقت شبکه خرابی پوستر نیست: یک بار دوباره امتحان می‌شه، بعد گزارش
+  const [retry, setRetry] = useState(0)
+  const retryTimer = useRef(null)
   const [fixedPoster, setFixedPoster] = useState(null)
   const [festivalAwards, setFestivalAwards] = useState(
     Array.isArray(film.festivalAwards) ? film.festivalAwards : []
@@ -59,36 +63,12 @@ export default function FilmCard({ film, onSelect, onToggleWatch, hasBluray, has
     setAltPosters(null)
     setPosterIndex(0)
     setMainBroken(false)
+    setRetry(0)
     setFixedPoster(null)
     setFestivalAwards(Array.isArray(film.festivalAwards) ? film.festivalAwards : [])
   }, [film.id, film.festivalAwards])
 
-  useEffect(() => {
-    if (altPosters !== null) return
-    const el = cardRef.current
-    if (!el || typeof IntersectionObserver === 'undefined') return
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          fetch(`/api/films/${film.id}/alt-posters`)
-            .then((r) => r.json())
-            .then((data) => setAltPosters(Array.isArray(data.posters) ? data.posters : []))
-            .catch(() => setAltPosters([]))
-          // همیشه fetch می‌شه، ولی سرور خودش چک می‌کنه که قبلاً resolve شده یا
-          // نه (raw column، نه نسخه‌ی parse‌شده‌ی کلاینت که null رو با [] یکی
-          // می‌کنه) — پس برای فیلم‌های از‌قبل‌چک‌شده فقط یه خوندن ساده از DBه.
-          fetch(`/api/films/${film.id}/festival-awards`)
-            .then((r) => r.json())
-            .then((data) => setFestivalAwards(Array.isArray(data.awards) ? data.awards : []))
-            .catch(() => {})
-          observer.disconnect()
-        }
-      },
-      { rootMargin: '300px' }
-    )
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [film.id, altPosters])
+  useEffect(() => () => clearTimeout(retryTimer.current), [film.id])
 
   const basePoster = fixedPoster || (mainBroken ? null : film.poster)
   const posterList =
@@ -113,7 +93,8 @@ export default function FilmCard({ film, onSelect, onToggleWatch, hasBluray, has
   // موبایل: فقط ردیفی که وسط صفحه‌ست می‌چرخه (نوار باریک وسطِ viewport)
   const [isCentered, setIsCentered] = useState(false)
   useEffect(() => {
-    if (supportsHover) return
+    // تلویزیون هاور نداره و پوستر چرخان فقط بار اضافه‌ست
+    if (supportsHover || isTvApp()) return
     const el = cardRef.current
     if (!el || typeof IntersectionObserver === 'undefined') return
     const obs = new IntersectionObserver(
@@ -129,6 +110,22 @@ export default function FilmCard({ film, onSelect, onToggleWatch, hasBluray, has
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [film.id])
   const isActive = supportsHover ? isHovering : isCentered
+  useEffect(() => {
+    if (altPosters !== null || (!isActive && !mainBroken)) return
+    // کارتی که فقط از زیر موس یا وسط صفحه رد می‌شه درخواستی نفرسته
+    const timer = setTimeout(() => {
+      fetch(`/api/films/${film.id}/alt-posters`)
+        .then((r) => r.json())
+        .then((data) => setAltPosters(Array.isArray(data.posters) ? data.posters : []))
+        .catch(() => setAltPosters([]))
+      // سرور خودش چک می‌کنه که قبلاً resolve شده یا نه؛ برای بقیه فقط یه خوندن ساده از DBه
+      fetch(`/api/films/${film.id}/festival-awards`)
+        .then((r) => r.json())
+        .then((data) => setFestivalAwards(Array.isArray(data.awards) ? data.awards : []))
+        .catch(() => {})
+    }, mainBroken ? 0 : 400)
+    return () => clearTimeout(timer)
+  }, [film.id, altPosters, isActive, mainBroken])
   useEffect(() => {
     if (!isActive || !posterList || posterList.length < 2) return
     const id = setInterval(() => {
@@ -184,14 +181,20 @@ export default function FilmCard({ film, onSelect, onToggleWatch, hasBluray, has
       >
         {displayedPoster && (
           <img
-            key={displayedPoster}
-            src={proxyImg(displayedPoster)}
+            key={displayedPoster + retry}
+            src={proxyImg(displayedPoster) + (retry && proxyImg(displayedPoster).startsWith('/api/image-proxy') ? '&retry=1' : '')}
             alt={film.title}
             loading="lazy"
             decoding="async"
             className="poster-img-fade"
             onError={(e) => {
-              if (displayedPoster === film.poster && !fixedPoster) reportBrokenPoster()
+              if (displayedPoster === film.poster && !fixedPoster) {
+                if (retry) reportBrokenPoster()
+                else {
+                  clearTimeout(retryTimer.current)
+                  retryTimer.current = setTimeout(() => setRetry(1), 2500)
+                }
+              }
               else e.currentTarget.style.display = 'none'
             }}
           />

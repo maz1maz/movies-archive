@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isTvApp } from '../utils/tvNav.js'
 
 // یه زیرمجموعه‌ی تصادفی از پوسترها رو برای کلاژ پس‌زمینه انتخاب می‌کنه.
 // posters اولش خالیه (چون لیست فیلم‌ها با تأخیر از سرور میاد)، پس نمی‌شه
@@ -63,7 +64,8 @@ function DriftingCollage({ sample }) {
 // با محو کمتر چون پشتش فقط دوتا کارت بزرگه و خودِ پوسترها باید دیده بشن.
 export default function PosterCollage({ posters, count = 42, fixed = false }) {
   const sample = usePosterSample(posters, count)
-  if (sample.length === 0) return null
+  // تلویزیون: ۴۲ پوستر محو پس‌زمینه جلوی پوسترهای اصلی صف می‌بست
+  if (sample.length === 0 || isTvApp()) return null
   return (
     <div className={fixed ? 'folder-collage page-collage' : 'folder-collage'} aria-hidden="true">
       {fixed ? (

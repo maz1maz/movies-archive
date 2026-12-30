@@ -11,7 +11,9 @@ export function proxyImg(url) {
   try {
     const u = new URL(url)
     if (PROXIED_HOSTS.includes(u.hostname)) {
-      return `/api/image-proxy?url=${encodeURIComponent(url)}`
+      // نسخه‌ی اصلیِ بعضی پوسترهای IMDb چند مگابایته؛ عرض ۶۰۰ برای همه‌جای سایت کافیه
+      const small = u.hostname === 'm.media-amazon.com' ? url.replace(/\._V1_\.jpg$/, '._V1_SX600.jpg') : url
+      return `/api/image-proxy?url=${encodeURIComponent(small)}`
     }
   } catch {
     // اگه URL نسبی یا نامعتبر بود، همون‌طوری که هست برگردون
