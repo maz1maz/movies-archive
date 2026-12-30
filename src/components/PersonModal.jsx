@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { useOverlayClose } from '../hooks/useOverlayClose.js'
 import { imdbUrl, imdbPersonUrl } from '../utils/imdbLink.js'
 import { buildSlotIndex, slotLabel } from '../utils/shelfOrder.js'
+import { normTitle, personRecords, titleIndex, uniqueFilms } from '../utils/personFilms.js'
 
 // نشانِ کوچکِ جشنواره/جایزه از روی اسم جایزه (رنگ و مخففِ هر جشنواره)
 const FESTIVALS = [
@@ -143,59 +144,49 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
     }
   }, [personName])
 
-  // تا وقتی جواب سرور نرسیده، به‌عنوان fallback از همون لیستِ کلاینت استفاده
-  // می‌کنیم تا صفحه خالی نیفته؛ به محض رسیدن جواب سرور، جایگزینش می‌کنیم.
-  const source = serverFilms !== null ? serverFilms : allFilms
   // شماره‌ی جایگاه هر فیلم تو قفسه — از کل آرشیو (نه فقط فیلم‌های این آدم)
   const slotIndex = useMemo(() => buildSlotIndex(allFilms || []), [allFilms])
 
-  // فیلم کوتاه (زیر ۴۰ دقیقه، طبق تعریف رایج) رو تو صفحه‌ی هنرمند نشون نمی‌دیم
-  // — معمولاً مستندهای مصاحبه‌ای/گلچین‌ان که ده‌ها آدم رو یه‌بار مشترک می‌کنن
-  // و لیست هم‌بازی/همکاری رو بی‌معنی می‌کنن.
-  const isShortFilm = (f) => typeof f.runtime === 'number' && f.runtime > 0 && f.runtime < 40
-
-  // Filter matching films where personName appears in director, cast, producer, or screenwriter.
-  const matchingFilmsRaw = source.filter((f) => {
-    if (isShortFilm(f)) return false
-    if ((f.director || '').toLowerCase().includes(target)) return true
-    if ((f.producer || '').toLowerCase().includes(target)) return true
-    if ((f.screenwriter || '').toLowerCase().includes(target)) return true
-
-    const castList = Array.isArray(f.cast) ? f.cast : []
-    return castList.some((actor) => {
-      const name = typeof actor === 'object' ? actor.name : actor
-      return (name || '').toLowerCase().includes(target)
-    })
-  })
-
-  // اگه همون فیلم هم به‌صورت فیزیکی (بلوری) هم دیجیتال توی آرشیو باشه، قبلاً
-  // اینجا دو کارت جدا براش نشون داده می‌شد. الان با title+year یکی می‌کنیم و
-  // نسخه‌ی دیجیتالی (با بج بلوری روش) رو به‌عنوان نماینده نگه می‌داریم.
-  const seenKeys = new Map()
-  for (const f of matchingFilmsRaw) {
-    const key = f.imdbId ? `tt:${f.imdbId}` : `${(f.title || '').trim().toLowerCase()}::${f.year || ''}`
-    const existing = seenKeys.get(key)
-    if (!existing || (f.mediaType === 'digital' && existing.mediaType !== 'digital')) {
-      seenKeys.set(key, f)
+  // فیلم‌شناسی TMDB: بیشتر فیلم‌ها فقط سه بازیگر ذخیره دارن، پس بدونش فهرست ناقص بود
+  const [credits, setCredits] = useState(null)
+  useEffect(() => {
+    let cancelled = false
+    setCredits(null)
+    if (!personName) return
+    fetch(`/api/person-credits?name=${encodeURIComponent(personName)}`)
+      .then((r) => r.json())
+      .then((d) => { if (!cancelled) setCredits(Array.isArray(d.credits) ? d.credits : []) })
+      .catch(() => {})
+    return () => {
+      cancelled = true
     }
-  }
-  const dedupedFilms = Array.from(seenKeys.values())
+  }, [personName])
+
+  const known = useMemo(() => {
+    const byId = new Map((allFilms || []).map((f) => [f.id, f]))
+    for (const f of serverFilms || []) byId.set(f.id, f)
+    return [...byId.values()]
+  }, [allFilms, serverFilms])
+  const knownIndex = useMemo(() => titleIndex(known), [known])
+  const matchingFilmsRaw = useMemo(() => personRecords(known, personName, credits, knownIndex), [known, personName, credits, knownIndex])
+
+  // بلوری و دیجیتال یک فیلم یک کارت دارن
+  const dedupedFilms = useMemo(() => uniqueFilms(matchingFilmsRaw), [matchingFilmsRaw])
 
   // فیلمِ هر جایزه تو آرشیو: اول با عنوان (title/originalTitle)، وگرنه اگه
   // دقیقاً یه فیلمِ این شخص در همون سال یا سال قبل باشه (عنوان انگلیسیِ جایزه
   // معمولاً با عنوان اصلیِ فیلم فرق داره، مثل The Bait / L'Appât)
-  const normT = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
   const archiveCopiesForAward = (a) => {
     if (!a.forWork) return []
-    const want = normT(a.forWork)
-    let hits = matchingFilmsRaw.filter((f) => normT(f.title) === want || normT(f.originalTitle) === want)
+    const want = normTitle(a.forWork)
+    let hits = matchingFilmsRaw.filter((f) => normTitle(f.title) === want || normTitle(f.originalTitle) === want)
     if (hits.length === 0 && a.year) {
       const y = Number(a.year)
       const near = matchingFilmsRaw.filter((f) => {
         const fy = Number(f.year)
         return fy === y || fy === y - 1
       })
-      const keys = new Set(near.map((f) => f.imdbId || `${normT(f.title)}::${f.year}`))
+      const keys = new Set(near.map((f) => f.imdbId || `${normTitle(f.title)}::${f.year}`))
       if (keys.size === 1) hits = near
     }
     return hits
@@ -499,7 +490,7 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
                         const copies = archiveCopiesForAward(a)
                         // دکمه‌ی Order فقط روی اولین جایزه‌ی هر فیلمِ ناموجود
                         const firstForWork =
-                          a.forWork && directorExtras.awards.findIndex((b) => normT(b.forWork) === normT(a.forWork)) === i
+                          a.forWork && directorExtras.awards.findIndex((b) => normTitle(b.forWork) === normTitle(a.forWork)) === i
                         const physical = copies.find((f) => f.mediaType !== 'digital')
                         const digital = copies.find((f) => f.mediaType === 'digital')
                         return (

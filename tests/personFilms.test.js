@@ -1,0 +1,26 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { personRecords, uniqueFilms } from '../src/utils/personFilms.js'
+
+const film = (id, title, year, more = {}) => ({ id, title, year, cast: ['A', 'B', 'C'], mediaType: 'physical', ...more })
+const films = [
+  film(1, "'71", 2014, { cast: ['Jack', { name: 'Sam Reid' }] }),
+  film(2, 'The Railway Man', 2013, { imdbId: 'tt1' }),
+  film(3, 'The Railway Man', 2013, { imdbId: 'tt1', mediaType: 'digital' }),
+  film(4, 'Waiting for the Barbarians', 2019),
+  film(5, 'Belle', 2013),
+  film(6, 'Belle', 2014),
+  film(7, 'Belle', 1973),
+  film(8, 'Making Of', 2014, { runtime: 20 }),
+]
+const credits = [['71', 2014], ['The Railway Man', 2013], ['Waiting for the Barbarians', 2020], ['Belle', 2013], ['Making Of', 2014], ['Not Mine', 2015], ['Belle', null]].map(([t, y]) => ({ t, o: null, y }))
+const ids = (name, c) => uniqueFilms(personRecords(films, name, c)).map((f) => f.id)
+
+test('فیلم‌هایی که بازیگر در آن‌ها ذخیره نشده هم می‌آیند', () => {
+  assert.deepEqual(ids('Sam Reid', credits), [1, 3, 4, 5])
+  assert.deepEqual(ids('Sam Reid', null), [1])
+})
+
+test('فیلم‌شناسی یک هم‌نام قاطی نمی‌شود', () => {
+  assert.deepEqual(ids('Sam Reid', [{ t: 'Belle', o: null, y: 2013 }]), [1])
+})
