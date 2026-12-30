@@ -15,6 +15,11 @@ const SCOPES = [
   { key: 'movies', label: 'Movies only' },
 ]
 
+const REASONS = {
+  imdb: 'Same film, different title',
+  check: 'Same IMDb link, but the year or number differs — one link may be wrong',
+}
+
 export default function DashboardDuplicatesPanel({ films = [], onOpenFilm, onFilmsChanged }) {
   const { isGuest, openLogin } = useAuth()
   const [scope, setScope] = useState('all')
@@ -45,14 +50,25 @@ export default function DashboardDuplicatesPanel({ films = [], onOpenFilm, onFil
   // این اسکن کل جدول رو می‌خونه، پس دیگه با باز شدن تب یا عوض شدن scope
   // خودکار اجرا نمی‌شه — فقط با کلیک صریح روی دکمه‌ی «اسکن» و وارد کردن رمز.
 
-  const handleDelete = async (id) => {
+  // ردیف حذف‌شده رو از همین نتیجه برمی‌داریم. قبلاً بعد از هر حذف کل آرشیو دوباره
+  // اسکن می‌شد و هر بار رمز می‌خواست.
+  const removeEntry = (id) => {
+    setGroups((prev) => prev && prev.map((g) => g.filter((f) => f.id !== id)).filter((g) => g.length > 1))
+    setCompareGroup(null)
+    if (onFilmsChanged) onFilmsChanged()
+  }
+
+  const handleDelete = async (id, title) => {
     if (isGuest) return openLogin()
-    if (!window.confirm('Permanently delete this entry? This cannot be undone.')) return
+    if (!window.confirm(`Delete this entry (${title})? You can restore it later from the Trash tab.`)) return
     setBusyId(id)
     try {
-      await fetch(`/api/films/${id}`, { method: 'DELETE' })
-      load(scope)
-      if (onFilmsChanged) onFilmsChanged()
+      const res = await fetch(`/api/films/${id}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Delete failed')
+      removeEntry(id)
+      setEditingFilm(null)
+    } catch (e) {
+      alert(e.message)
     } finally {
       setBusyId(null)
     }
@@ -64,7 +80,7 @@ export default function DashboardDuplicatesPanel({ films = [], onOpenFilm, onFil
         <p className="oscars-intro">
           {scope === 'both'
             ? 'Titles you own on both Blu-ray and digital — not duplicates to clean up, just a combined view.'
-            : 'Same title, year, and media type appearing more than once — usually an accidental double entry, not intentional multi-copy tracking (that uses the Copies counter on a single entry instead).'}
+            : 'The same film entered more than once on one media type, matched by title and year or by IMDb link — usually an accidental double entry, not intentional multi-copy tracking (that uses the Copies counter on a single entry instead).'}
         </p>
         <div className="row row-wrap oscars-filters">
           <div className="oscars-field">
@@ -103,6 +119,11 @@ export default function DashboardDuplicatesPanel({ films = [], onOpenFilm, onFil
                     Compare →
                   </span>
                 </h3>
+                {group[0].matchReason && (
+                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                    {[REASONS[group[0].matchReason], group[0].samePlace ? 'Same location' : 'Different locations'].filter(Boolean).join(' · ')}
+                  </div>
+                )}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
                   {group.map((f) => (
                     <div
@@ -118,7 +139,11 @@ export default function DashboardDuplicatesPanel({ films = [], onOpenFilm, onFil
                       <div style={{ width: 32, height: 46, flexShrink: 0, borderRadius: 4, overflow: 'hidden', background: 'var(--surface-2)' }}>
                         {f.poster && <img src={proxyImg(f.poster)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
                       </div>
-                      <div style={{ flex: 1, fontSize: 12.5, color: 'var(--muted)' }}>
+                      <div style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: 'var(--muted)' }}>
+                        <div style={{ color: 'var(--text)', fontWeight: 600 }}>
+                          {f.title} {f.year ? `(${f.year})` : ''}
+                        </div>
+                        {f.director && <div>{f.director}</div>}
                         {f.mediaType === 'digital'
                           ? f.driveNumber || 'No drive set'
                           : `Closet ${f.closet || '—'} / Row ${f.row || '—'} / Section ${f.shelf || '—'}`}{' '}
@@ -130,7 +155,7 @@ export default function DashboardDuplicatesPanel({ films = [], onOpenFilm, onFil
                       </button>
                       <button
                         className="btn btn-sm btn-ghost"
-                        onClick={() => handleDelete(f.id)}
+                        onClick={() => handleDelete(f.id, f.title)}
                         disabled={busyId === f.id}
                         style={{ color: 'var(--marquee-ruby, #9c2b3c)' }}
                       >
@@ -195,15 +220,7 @@ export default function DashboardDuplicatesPanel({ films = [], onOpenFilm, onFil
                     <button
                       className="btn btn-sm btn-ghost"
                       style={{ marginTop: 10, width: '100%', color: 'var(--marquee-ruby, #9c2b3c)' }}
-                      onClick={async () => {
-                        if (!window.confirm(`Delete this entry (${full.title})? This cannot be undone.`)) return
-                        setBusyId(entry.id)
-                        await fetch(`/api/films/${entry.id}`, { method: 'DELETE' })
-                        setBusyId(null)
-                        setCompareGroup(null)
-                        load(scope)
-                        if (onFilmsChanged) onFilmsChanged()
-                      }}
+                      onClick={() => handleDelete(entry.id, full.title)}
                       disabled={busyId === entry.id}
                     >
                       {busyId === entry.id ? 'Deleting…' : 'Delete this one'}
@@ -220,23 +237,18 @@ export default function DashboardDuplicatesPanel({ films = [], onOpenFilm, onFil
           film={editingFilm}
           onClose={() => setEditingFilm(null)}
           onSave={async (patch) => {
-            await fetch(`/api/films/${editingFilm.id}`, {
+            const res = await fetch(`/api/films/${editingFilm.id}`, {
               method: 'PATCH',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(patch),
             })
-            setEditingFilm(null)
-            load(scope)
-            if (onFilmsChanged) onFilmsChanged()
-          }}
-          onDelete={async () => {
-            if (!window.confirm(`Delete this entry (${editingFilm.title})? This cannot be undone.`)) return
-            await fetch(`/api/films/${editingFilm.id}`, { method: 'DELETE' })
+            if (!res.ok) return alert((await res.json().catch(() => ({}))).error || 'Save failed')
+            setGroups((prev) => prev && prev.map((g) => g.map((f) => (f.id === editingFilm.id ? { ...f, ...patch } : f))))
             setEditingFilm(null)
             setCompareGroup(null)
-            load(scope)
             if (onFilmsChanged) onFilmsChanged()
           }}
+          onDelete={() => handleDelete(editingFilm.id, editingFilm.title)}
         />
       )}
     </div>

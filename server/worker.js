@@ -8,6 +8,7 @@ import { withMetadataCache } from './lib/metadataFetch.js'
 // Handles all /api/* routes using D1 for persistent storage.
 import { json, rowToFilm, normalizeTitle, EDITABLE, ENRICHABLE_FIELDS, isEmptyMetadata, countSeasonsFromText, decodeHtmlEntities } from './helpers.js'
 import { enrichFilm } from './omdb.js'
+import { findDuplicates } from './lib/duplicates.js'
 import { words, closeTitles } from '../src/utils/homeSearch.js'
 import { fetchTotalSeasons, enrichSeriesFromTVMazeById, fetchTvMazePersonUpcoming } from './tvmaze.js'
 import * as XLSX from 'xlsx'
@@ -834,7 +835,7 @@ async function handleFetch(request, env, ctx) {
       }
 
       // ---- GET /api/duplicates (possible accidental duplicate entries — same
-      // title+year within the same media type/item type, not intentional
+      // title+year or same imdbId within one media type/item type, not intentional
       // multi-copy tracking which uses the "copies" counter instead) ----
       if (method === 'GET' && pathname === '/api/duplicates') {
         // قبلاً هیچ auth ای نداشت (حتی مهمون هم می‌تونست صداش بزنه) و کل
@@ -875,21 +876,14 @@ async function handleFetch(request, env, ctx) {
           return json(both, 200, corsHeaders)
         }
 
-        let sql = 'SELECT id, title, year, mediaType, itemType, closet, shelf, row, driveNumber, poster, format, copies FROM films WHERE 1=1'
-        if (scope === 'physical') sql += " AND mediaType != 'digital'"
+        let sql = 'SELECT id, title, year, director, imdbId, mediaType, itemType, closet, shelf, row, driveNumber, poster, format, copies FROM films WHERE 1=1'
+        if (scope === 'physical') sql += " AND (mediaType IS NULL OR mediaType != 'digital')"
         else if (scope === 'digital') sql += " AND mediaType = 'digital'"
         else if (scope === 'series') sql += " AND itemType = 'series'"
-        else if (scope === 'movies') sql += " AND itemType != 'series'"
+        else if (scope === 'movies') sql += " AND (itemType IS NULL OR itemType != 'series')"
 
         const result = await db.prepare(sql).all()
-        const rows = result.results || []
-        const groups = new Map()
-        rows.forEach((f) => {
-          const key = `${normalizeTitle(f.title)}|${f.year || ''}|${f.mediaType}|${f.itemType}`
-          if (!groups.has(key)) groups.set(key, [])
-          groups.get(key).push(f)
-        })
-        const duplicates = Array.from(groups.values()).filter((g) => g.length > 1)
+        const duplicates = findDuplicates(result.results || [])
         return json(duplicates, 200, corsHeaders)
       }
 
