@@ -4,7 +4,7 @@ import { topLayer } from './layers.js'
 
 const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
-const FIRST = '.sphere-layout-btn-active, .folder-card, .grid > .card, .discover-hub-card'
+const FIRST = '.foy-copy .foy-btn, .sphere-layout-btn-active, .folder-card, .grid > .card, .discover-hub-card'
 const TV_UA = /CinefilmArchiveApp|Android TV|GoogleTV|BRAVIA|SMART-TV|SmartTV|Tizen|Web0S|webOS|HbbTV|AFT[A-Z]|CrKey|VIDAA|NetCast/i
 
 export const isTvApp = () => typeof navigator !== 'undefined' && TV_UA.test(navigator.userAgent)

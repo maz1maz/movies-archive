@@ -131,8 +131,8 @@ function FilmCard({ film, onClose }) {
 
 // جست‌وجوی صفحه‌ی ورود؛ بدون لاگین کار می‌کنه و سرور فقط اطلاعات عمومی فیلم رو می‌ده.
 // children (ردیف پوسترها) تا وقتی چیزی جست‌وجو نشده دیده می‌شه.
-export default function LandingSearch({ children }) {
-  const [query, setQuery] = useState('')
+export default function LandingSearch({ children, initialQuery = '' }) {
+  const [query, setQuery] = useState(initialQuery)
   const [found, setFound] = useState({ term: '', films: [] })
   const [open, setOpen] = useState(null)
   const term = query.trim()

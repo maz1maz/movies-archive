@@ -1,0 +1,96 @@
+/* صفحه‌ی اول (مهمان). این صفحه عمداً همیشه تیره‌ست و تم روشن رویش اثر نداره. */
+.landing.foyer{--cream:#fff3db;--brass:#e9bd79;--edge:#cf9f5655;--pad:clamp(24px,5vw,106px);color:var(--cream);background:#090908;text-align:left}
+.foyer button,.foyer a{cursor:pointer}
+.foy-nav,.foy-nav span,.foy-copy>div,.foy-stats,.foy-feature nav{display:flex;align-items:center}
+.foy-nav{padding:0 var(--pad);height:74px;border-bottom:1px solid var(--edge);gap:32px;font:26px var(--font-display)}
+.foy-nav span{margin-right:auto;gap:14px}
+.foy-nav :is(a,button),.foy-feature button{color:inherit;font:500 15px var(--font-landing-sans);text-decoration:none;background:none;border:none;display:grid;place-items:center;min-height:42px}
+.foy-nav .landing-nav-cta,.foy-feature button{border:1px solid #d6ac6c99;border-radius:5px;padding:0 22px}
+.foy-nav :is(a,button):hover,.foy-feature button:hover{color:var(--brass)}
+.foy-hero,.foy-feature{position:relative;isolation:isolate;display:flex;align-items:center;min-height:clamp(510px,46vw,78vh);padding:50px var(--pad);overflow:hidden}
+.foy-hero img,.foy-feature img,.foy-grid img,.foy-strip img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.foy-hero img,.foy-feature img{z-index:-2}
+.foy-hero:before,.foy-feature:before,.foy-grid button:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#050504de,transparent 75%),linear-gradient(transparent 75%,#090908a6);z-index:-1}
+.foyer .landing-h1,.foyer h2:not(.landing-h2){font:400 clamp(66px,7.1vw,136px)/1.03 var(--font-display);letter-spacing:-.018em;margin:0;color:var(--cream)}
+.foy-copy p,.foy-feature p,.foy-footer p{font:italic clamp(25px,2.7vw,55px)/1.22 var(--font-display);color:var(--brass);margin:12px 0 36px}
+.foy-copy>div{gap:16px}
+.foy-btn{display:inline-flex;align-items:center;justify-content:center;white-space:pre;min-height:50px;padding:0 28px;background:#090807aa;border:1px solid #dfb675;border-radius:5px;color:#fff4df;text-decoration:none;font:500 16px var(--font-landing-sans);cursor:pointer}
+.foy-btn.gold{background:linear-gradient(#f3cd8c,#cd974d);color:#1b1005}
+.foy-btn:hover{filter:brightness(1.13)}
+.foy-stats{margin:0;padding:32px var(--pad);border-block:1px solid var(--edge);background:#0b0a09}
+.foy-stats div{flex:1;text-align:center;display:flex;flex-direction:column-reverse}
+.foy-stats div+div{border-left:1px solid var(--edge)}
+.foy-stats dd{margin:0;font:clamp(34px,4vw,72px)/1 var(--font-display)}
+.foy-stats dt,.foyer small{font:500 11px/1.5 var(--font-landing-sans);letter-spacing:.16em;text-transform:uppercase;color:var(--brass);margin-top:9px}
+.foy-feature{min-height:clamp(360px,32vw,620px);padding-bottom:85px}
+.foy-feature img{object-position:70% 35%}
+.foyer .foy-feature h2{font-size:clamp(58px,6vw,108px);margin-top:20px}
+.foy-feature nav{position:absolute;bottom:78px;right:var(--pad);gap:9px}
+.foy-feature nav button{background:#090908bb;padding:0;width:45px;border-radius:50%}
+.foy-strip,.foy-grid{display:grid;gap:1vw;grid-template-columns:repeat(7,minmax(0,1fr))}
+.foy-strip{margin:-48px var(--pad) 0;position:relative}
+.foy-strip button,.foy-grid button{position:relative;overflow:hidden;isolation:isolate;background:#221c17;border:1px solid var(--edge);border-radius:5px;color:var(--cream);aspect-ratio:2/3}
+.foy-strip img,.foy-grid img{transition:transform .5s}
+.foy-strip button:hover img,.foy-grid button:hover img{transform:scale(1.05)}
+.foyer #explore{padding:76px var(--pad) 12px}
+.foyer #explore h2,.foyer .foy-footer h2{font-size:clamp(38px,4vw,78px);display:flex;align-items:center;gap:24px}
+.foyer #explore>h2:after{content:"";flex:1;height:1px;background:var(--edge)}
+.foyer #catalogue{margin:22px 0;scroll-margin-top:18px}
+.foyer .landing-search{border-radius:6px;font-size:16px}
+.foy-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.foy-grid button{aspect-ratio:2/1;display:flex;align-items:end;padding:20px;text-align:left;font:clamp(25px,2.35vw,48px)/1 var(--font-display)}
+.foy-grid button:before{background:linear-gradient(transparent 30%,#070504f5)}
+.foy-grid img{z-index:-2}
+.foy-dialog{background:#141210;color:var(--cream);border:1px solid var(--edge);width:min(490px,94vw);padding:20px;margin:auto}
+.foy-dialog::backdrop{background:#000c}
+.foy-dialog img{width:100%;margin-bottom:18px}
+.foyer #explore .foy-dialog h2{font-size:38px}
+.foy-dialog p{margin:14px 0 22px}
+.foy-dialog button{margin:5px;padding:0 12px;font-size:16px}
+.foy-footer{border-top:1px solid var(--edge);text-align:center;padding:64px 16px}
+.foy-footer h2{justify-content:center;margin-top:18px!important}
+.foyer .showcase-tabs{display:flex;flex-wrap:wrap;justify-content:center;width:fit-content;max-width:100%}
+.foyer .showcase-tab{white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){.foy-copy,.foy-feature>div{animation:foyrise .8s ease-out both}@keyframes foyrise{from{opacity:0;transform:translateY(10px)}}}
+@media(max-width:700px){
+.landing.foyer{--pad:16px}
+.foy-nav{height:60px;gap:12px;font-size:18px}
+.foy-nav span{gap:7px}
+.foy-nav img{width:26px;height:26px}
+.foy-nav a,.foy-copy a span,.foy-stats div:last-child{display:none}
+.foy-nav .landing-nav-cta{font-size:15px;padding:0 10px;min-height:36px}
+.foy-hero{min-height:clamp(420px,135vw,69svh);padding:0 8px 20px;align-items:end;justify-content:center;text-align:center}
+.foy-hero img{object-position:center 31%}
+.foy-hero:before{background:linear-gradient(transparent 39%,#090908dd 75%,#090908)}
+.foyer .landing-h1{font-size:14vw}
+.foy-copy p{font-size:6vw;margin:5px 0 20px}
+.foy-copy>div{gap:10px;justify-content:center}
+.foy-btn{font-size:16px;min-height:44px;padding:0 18px}
+.foy-stats{padding:18px 3px 23px}
+.foy-stats dt{font-size:9px;letter-spacing:.04em}
+.foy-feature{min-height:250px;padding:35px 16px 58px}
+.foy-feature img{object-position:77% center}
+.foy-feature:before{background:linear-gradient(90deg,#050504e8,transparent 98%)}
+.foyer .foy-feature h2{font-size:11vw;margin-top:8px}
+.foy-feature p{font-size:19px;width:60%;margin:7px 0}
+.foy-feature nav{bottom:10px;right:12px}
+.foy-strip,.foyer .landing-news-strip{display:flex;gap:9px;overflow-x:auto;scroll-snap-type:x proximity}
+.foy-strip{margin:12px 0;padding:0 12px}
+.foy-strip button,.foyer .landing-news-card{flex:0 0 30%;scroll-snap-align:start}
+.foyer #explore{padding-top:42px}
+.foy-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.foy-grid button{aspect-ratio:1.25;padding:10px;font-size:clamp(19px,5vw,25px)}
+}
+.foyer .showcase{padding-top:68px}
+.foyer .landing-section-head h2,.foyer .foy-today h2{font-size:clamp(36px,4.5vw,72px);margin:12px 0 20px}
+.foyer .showcase-tabs{margin:16px auto 26px}
+.foy-today{padding:54px 20px;background:linear-gradient(#070604ac,#070604df),url('/news-banners/birthdays.webp') center/cover;text-align:center}
+.foy-today p{color:var(--cream);font:22px/1.6 var(--font-display);margin-bottom:22px}
+.foyer .landing-news-card{min-width:0}
+.foyer .landing-news-poster{height:auto;flex:none}
+.foyer .landing-news-strip{align-items:start}
+.foyer .landing-news-title{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:700px){.foyer .landing-news-card{flex:0 0 42%}.foyer .showcase{padding:42px 12px}.foyer .showcase-tab{padding:10px;font-size:12px}.foyer .landing-news-strip{padding-bottom:12px}}
+/* نتیجه‌های جست‌وجو اینجا عرض کل صفحه رو دارن؛ سه ستون یعنی پوستر غول‌پیکر */
+.foyer .landing-results-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+@media(max-width:700px){.foyer .landing-results-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}

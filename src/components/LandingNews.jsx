@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { proxyImg } from '../utils/proxyImg.js'
 import { IconClapperPlay } from './icons.jsx'
 
@@ -15,35 +14,14 @@ function formatDate(iso) {
 // فیلم‌های در راه (TMDB، عمومی)، هیچ داده‌ی مربوط به کالکشن شخصی کاربر
 // (تولدها/در راهِ کالکشن) اینجا نیست؛ سرور هم برای مهمون‌ها اونا رو خالی
 // برمی‌گردونه.
-export default function LandingNews({ onSeeMore }) {
-  const [movies, setMovies] = useState([])
-
-  useEffect(() => {
-    let cancelled = false
-    fetch('/api/cinema-news?preview=1')
-      .then((r) => r.json())
-      .then((data) => {
-        if (cancelled) return
-        const list = data?.generalUpcoming?.movies || []
-        setMovies(list.slice(0, 6))
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
+export default function LandingNews({ movies, onSeeMore }) {
   if (movies.length === 0) return null
 
   return (
     <section className="landing-news">
       <div className="landing-section-head">
         <span className="landing-eyebrow landing-eyebrow-static">Coming soon</span>
-        <h2>
-          New releases worth
-          <br />
-          <span className="landing-gold-text landing-serif-italic">making room on the shelf for.</span>
-        </h2>
+        <h2>Upcoming releases</h2>
       </div>
       <div className="landing-news-strip">
         {movies.map((m) => (
