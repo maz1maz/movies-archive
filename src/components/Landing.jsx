@@ -4,6 +4,7 @@ import { useTheme } from '../context/ThemeContext.jsx'
 import { proxyImg } from '../utils/proxyImg.js'
 import { SHOWCASE_POSTERS, HERO_WALL_EXTRA_POSTERS } from '../data/showcasePosters.js'
 import LandingShowcase from './LandingShowcase.jsx'
+import LandingSearch from './LandingSearch.jsx'
 import LandingNews from './LandingNews.jsx'
 import {
   IconStar,
@@ -14,7 +15,6 @@ import {
   IconTrophy,
   IconPin,
   IconSparkles,
-  IconSearch,
   IconDisc,
   IconClapper,
   IconTV,
@@ -248,25 +248,20 @@ export default function Landing() {
           <div className="landing-panel-wrap">
             <div className="landing-panel-glow" aria-hidden="true" />
             <div className="landing-panel glass">
-              {/* جست‌وجو فقط بعد از ورود کار می‌کنه؛ قبلاً این کادر یه نقش ثابت بود و کلیکش هیچ کاری نمی‌کرد */}
-              <button type="button" className="landing-search" onClick={openLogin} aria-label="Log in to search the archive">
-                <IconSearch width={17} height={17} />
-                <span>Search the archive…</span>
-                <kbd>Log in</kbd>
-              </button>
-
-              <div className="landing-panel-shelf">
-                {SHELF_STRIP_POSTERS.map((src, i) => (
-                  <div
-                    className="landing-panel-shelf-poster"
-                    key={src}
-                    style={{ '--tilt': `${SHELF_TILTS[i % SHELF_TILTS.length]}deg` }}
-                  >
-                    <img src={proxyImg(src)} alt="" loading="lazy" />
-                  </div>
-                ))}
-                <div className="landing-panel-shelf-ledge" aria-hidden="true" />
-              </div>
+              <LandingSearch>
+                <div className="landing-panel-shelf">
+                  {SHELF_STRIP_POSTERS.map((src, i) => (
+                    <div
+                      className="landing-panel-shelf-poster"
+                      key={src}
+                      style={{ '--tilt': `${SHELF_TILTS[i % SHELF_TILTS.length]}deg` }}
+                    >
+                      <img src={proxyImg(src)} alt="" loading="lazy" />
+                    </div>
+                  ))}
+                  <div className="landing-panel-shelf-ledge" aria-hidden="true" />
+                </div>
+              </LandingSearch>
 
               <div className="landing-panel-stats">
                 {tiles.map((t) => (
