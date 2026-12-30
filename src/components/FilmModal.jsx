@@ -12,7 +12,7 @@ import { proxyImg } from '../utils/proxyImg.js'
 // به اسم دیگه، چون داخل کامپوننت یه const imdbUrl (لینک خود فیلم) هست که سایه‌اش می‌انداخت
 import { imdbUrl as imdbLinkFor } from '../utils/imdbLink.js'
 import { useOverlayClose } from '../hooks/useOverlayClose.js'
-import { personRecords, titleIndex, uniqueFilms } from '../utils/personFilms.js'
+import { countLabel, personRecords, titleIndex, uniqueFilms } from '../utils/personFilms.js'
 
 function CollectionOrderButton({ title, year }) {
   const [state, setState] = useState('idle') // idle | adding | added
@@ -512,8 +512,8 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
   // بازیگر باز تو چند فیلمِ آرشیو هست (همون فهرستی که پنجره‌ی خودش نشون می‌ده)
   const activeActor = (fullCast || (Array.isArray(film?.cast) ? film.cast : []))[activeCast]
   const activeActorName = (typeof activeActor === 'object' ? activeActor?.name : activeActor) || ''
-  const activeActorCount = useMemo(
-    () => uniqueFilms(personRecords(allFilms, activeActorName, personCredits[activeActorName], archiveIndex)).length,
+  const activeActorFilms = useMemo(
+    () => uniqueFilms(personRecords(allFilms, activeActorName, personCredits[activeActorName], archiveIndex)),
     [allFilms, activeActorName, personCredits, archiveIndex]
   )
 
@@ -1369,8 +1369,8 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
                         {character && (
                           <span className="cine-actor-character">{character}</span>
                         )}
-                        {idx === activeCast && activeActorCount > 1 && (
-                          <span className="cine-actor-count">{activeActorCount} films in archive</span>
+                        {idx === activeCast && activeActorFilms.length > 1 && (
+                          <span className="cine-actor-count">{countLabel(activeActorFilms)} in archive</span>
                         )}
                       </div>
                     </div>

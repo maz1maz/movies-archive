@@ -3854,6 +3854,7 @@ body.light .header {
   overscroll-behavior-x: none;
   touch-action: pan-y;
   overflow-y: auto;
+  scrollbar-color: var(--border-strong) transparent; /* نوار سفید در تم تیره */
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 18px;
@@ -4559,6 +4560,22 @@ body.light .header {
   display: flex;
   flex-direction: column;
 }
+/* کارت: خود فیلم یک دکمه و سفارش بلوری دکمه‌ی دوم زیرش */
+.person-film-card { display: flex; flex-direction: column; }
+.person-film-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.person-film-open:focus-visible { outline: none; }
+.person-film-card .person-recommendation-order { position: relative; z-index: 4; margin: auto 10px 10px; padding-block: 5px; }
+.person-award-work .person-recommendation-order { margin-inline-start: 8px; }
 .person-film-card:hover {
   transform: translateY(-5px);
   border-color: var(--accent);
@@ -10771,7 +10788,7 @@ html:has(.modal-overlay) {
     animation: card-glow-orbit 3s ease infinite;
   }
 }
-.person-film-card:focus-visible::after {
+.person-film-card:has(.person-film-open:focus-visible)::after {
   opacity: 1;
   animation: card-glow-orbit 3s ease infinite;
 }

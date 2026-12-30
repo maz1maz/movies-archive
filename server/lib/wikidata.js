@@ -79,23 +79,25 @@ export async function fetchWikidataFacts(qid) {
 }
 
 
-export async function resolveWikidataLabels(ids) {
-  if (!ids.length) return {}
-  try {
-    const res = await fetch(
-      `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.join('|')}&props=labels&languages=en&format=json`,
-      { headers: { 'User-Agent': 'CinefilioArchive/1.0 (personal film archive app)' } }
-    )
-    if (!res.ok) return {}
-    const data = await res.json()
-    const out = {}
-    for (const id of ids) {
-      out[id] = data?.entities?.[id]?.labels?.en?.value || null
+export async function resolveWikidataLabels(allIds) {
+  // ویکی‌دیتا هر بار حداکثر ۵۰ شناسه قبول می‌کنه؛ بیشترش کل جواب رو خطا می‌کرد
+  const ids = [...new Set(allIds)]
+  const out = {}
+  for (let i = 0; i < ids.length; i += 50) {
+    const part = ids.slice(i, i + 50)
+    try {
+      const res = await fetch(
+        `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${part.join('|')}&props=labels&languages=en&format=json`,
+        { headers: { 'User-Agent': 'CinefilioArchive/1.0 (personal film archive app)' } }
+      )
+      if (!res.ok) continue
+      const data = await res.json()
+      for (const id of part) out[id] = data?.entities?.[id]?.labels?.en?.value || null
+    } catch {
+      // این دسته نیومد؛ بقیه رو از دست نده
     }
-    return out
-  } catch {
-    return {}
   }
+  return out
 }
 
 // TMDB زبان اصلی رو با کد دو-حرفی ISO 639-1 برمی‌گردونه (مثلاً "fr")، ولی برای

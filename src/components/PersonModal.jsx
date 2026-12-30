@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { useOverlayClose } from '../hooks/useOverlayClose.js'
 import { imdbUrl, imdbPersonUrl } from '../utils/imdbLink.js'
 import { buildSlotIndex, slotLabel } from '../utils/shelfOrder.js'
-import { normTitle, personRecords, titleIndex, uniqueFilms } from '../utils/personFilms.js'
+import { countLabel, filmKeys, normTitle, personRecords, titleIndex, uniqueFilms } from '../utils/personFilms.js'
 
 // نشانِ کوچکِ جشنواره/جایزه از روی اسم جایزه (رنگ و مخففِ هر جشنواره)
 const FESTIVALS = [
@@ -28,7 +28,8 @@ const festivalOf = (label) => {
   return hit ? { abbr: hit[1], color: hit[2] } : null
 }
 
-function RecommendationOrderButton({ title, year, director, source = 'Director recommendations' }) {
+function RecommendationOrderButton({ title, year, director, source = 'Director recommendations', label = 'Order' }) {
+  const { isViewer } = useAuth()
   const [state, setState] = useState('idle') // idle | adding | added
   const handleClick = async (e) => {
     e.preventDefault()
@@ -42,9 +43,10 @@ function RecommendationOrderButton({ title, year, director, source = 'Director r
       setState('idle')
     }
   }
+  if (isViewer) return null // حساب فقط تماشا نمی‌تونه سفارش ثبت کنه
   return (
     <button type="button" className="cinema-news-order-badge person-recommendation-order" onClick={handleClick} disabled={state !== 'idle'}>
-      {state === 'added' ? 'Added ✓' : state === 'adding' ? '…' : 'Order'}
+      {state === 'added' ? 'Added ✓' : state === 'adding' ? '…' : label}
     </button>
   )
 }
@@ -170,6 +172,14 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
   const knownIndex = useMemo(() => titleIndex(known), [known])
   const matchingFilmsRaw = useMemo(() => personRecords(known, personName, credits, knownIndex), [known, personName, credits, knownIndex])
 
+  // نسخه‌ی بلوری هم داری؟ (برای دکمه‌ی سفارش روی فیلم‌هایی که فقط دیجیتالن)
+  const blurayKeys = useMemo(() => {
+    const keys = new Set()
+    for (const f of known) if (f.mediaType !== 'digital') for (const k of filmKeys(f)) keys.add(k)
+    return keys
+  }, [known])
+  const needsBluray = (f) => f.mediaType === 'digital' && !filmKeys(f).some((k) => blurayKeys.has(k))
+
   // بلوری و دیجیتال یک فیلم یک کارت دارن
   const dedupedFilms = useMemo(() => uniqueFilms(matchingFilmsRaw), [matchingFilmsRaw])
 
@@ -227,9 +237,12 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
   const roleCount = [isDirector, isWriter, isProducer, isActor].filter(Boolean).length
   const showSplitFilmography = roleCount > 1
 
-  const remaining = new Set(matchingFilms.map((f) => f.id))
+  // سریال‌ها بخش خودشون رو دارن و قاطی فیلم‌ها نمیان
+  const seriesList = matchingFilms.filter((f) => f.itemType === 'series')
+  const filmList = matchingFilms.filter((f) => f.itemType !== 'series')
+  const remaining = new Set(filmList.map((f) => f.id))
   const takeByRole = (checker) => {
-    const picked = matchingFilms.filter((f) => remaining.has(f.id) && checker(f))
+    const picked = filmList.filter((f) => remaining.has(f.id) && checker(f))
     picked.forEach((f) => remaining.delete(f.id))
     return picked
   }
@@ -237,7 +250,7 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
   const writtenFilms = showSplitFilmography ? takeByRole(isFilmByWriter) : []
   const producedFilms = showSplitFilmography ? takeByRole(isFilmByProducer) : []
   const actedFilms = showSplitFilmography ? takeByRole(isFilmByActor) : []
-  const otherRoleFilms = showSplitFilmography ? matchingFilms.filter((f) => remaining.has(f.id)) : []
+  const otherRoleFilms = showSplitFilmography ? filmList.filter((f) => remaining.has(f.id)) : []
 
   // هم‌بازی‌های پرتکرار — کاملاً از دیتای cast موجود تو آرشیو، بدون API.
   // برای هر فیلمی که این شخص توش بازی کرده، بقیه‌ی cast رو می‌شماریم و
@@ -437,7 +450,7 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
               </button>
             </h2>
             <p className="person-subtitle">
-              Found <strong>{matchingFilms.length}</strong> title{matchingFilms.length === 1 ? '' : 's'} in your archive
+<strong>{countLabel(matchingFilms)}</strong> in your archive
             </p>
             {(facts.age || isDeceased || facts.height || facts.spouse || facts.children) && (
               <div className="person-facts-row">
@@ -524,6 +537,9 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
                                       <IconHardDrive width={11} height={11} /> Digital
                                     </button>
                                   )}
+                                  {digital && firstForWork && needsBluray(digital) && (
+                                    <RecommendationOrderButton title={digital.title} year={digital.year} director={digital.director} source="Blu-ray upgrade" label="Order Blu-ray" />
+                                  )}
                                   {copies.length === 0 && firstForWork && (
                                     <RecommendationOrderButton title={a.forWork} director={personName} source="Director awards" />
                                   )}
@@ -588,9 +604,13 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
 
         {(() => {
           const renderFilmCard = (film) => (
-            <button
+            <div
               key={film.id}
               className={film.mediaType === 'digital' ? 'person-film-card person-film-digital' : 'person-film-card'}
+            >
+            <button
+              type="button"
+              className="person-film-open"
               onClick={() => {
                 onSelectFilm(film)
               }}
@@ -619,6 +639,10 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
                 </p>
               </div>
             </button>
+            {needsBluray(film) && (
+              <RecommendationOrderButton title={film.title} year={film.year} director={film.director} source="Blu-ray upgrade" label="Order Blu-ray" />
+            )}
+            </div>
           )
 
           if (matchingFilms.length === 0) {
@@ -629,8 +653,25 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
             )
           }
 
+          const seriesSection = seriesList.length > 0 && (
+            <div className="person-films-section">
+              <h3 className="person-films-section-title">Series</h3>
+              <div className="person-films-grid">{seriesList.map(renderFilmCard)}</div>
+            </div>
+          )
+
           if (!showSplitFilmography) {
-            return <div className="person-films-grid">{matchingFilms.map(renderFilmCard)}</div>
+            return (
+              <>
+                {filmList.length > 0 && (
+                  <div className="person-films-section">
+                    {seriesList.length > 0 && <h3 className="person-films-section-title">Films</h3>}
+                    <div className="person-films-grid">{filmList.map(renderFilmCard)}</div>
+                  </div>
+                )}
+                {seriesSection}
+              </>
+            )
           }
 
           // شخص چند نقش داره — به‌جای یه گرید قاطی، بر اساس نقش جدا نشون می‌دیم.
@@ -666,6 +707,7 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
                   <div className="person-films-grid">{otherRoleFilms.map(renderFilmCard)}</div>
                 </div>
               )}
+              {seriesSection}
             </>
           )
         })()}

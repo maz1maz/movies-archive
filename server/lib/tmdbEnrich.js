@@ -1,3 +1,4 @@
+import { findPerson } from './personPage.js'
 import { metadataFetch } from './metadataFetch.js'
 import { normalizeTitle } from '../helpers.js'
 import { resolveWikidataLabels, languageCodeToName } from './wikidata.js'
@@ -182,22 +183,16 @@ export async function fetchTmdbExtras(imdbId, itemType, env) {
 
 // جوایز یه شخص (P166 «award received» روی Wikidata)، گروه‌بندی‌شده بر اساس
 // اسم جایزه با تعداد تکرار — مثلاً «Academy Award for Best Director ×2».
-export async function fetchDirectorAwards(name) {
+// null یعنی سرویس جواب نداد (نه این‌که جایزه‌ای نداره).
+export async function fetchDirectorAwards(env, name) {
   try {
-    const wikiRes = await fetch(
-      `https://en.wikipedia.org/w/api.php?action=query&format=json&prop=pageprops&titles=${encodeURIComponent(name)}`,
-      { headers: { 'User-Agent': 'CinefilioArchive/1.0 (personal film archive app)' } }
-    )
-    if (!wikiRes.ok) return []
-    const wikiData = await wikiRes.json()
-    const page = Object.values(wikiData?.query?.pages || {})[0]
-    const qid = page?.pageprops?.wikibase_item
+    const { qid } = await findPerson(env, name)
     if (!qid) return []
 
     const res = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${qid}&props=claims&format=json`, {
       headers: { 'User-Agent': 'CinefilioArchive/1.0 (personal film archive app)' },
     })
-    if (!res.ok) return []
+    if (!res.ok) return null
     const data = await res.json()
     const claims = data?.entities?.[qid]?.claims || {}
     const awardClaims = claims.P166 || []
@@ -205,6 +200,7 @@ export async function fetchDirectorAwards(name) {
 
     const awardIds = awardClaims.map((c) => c.mainsnak?.datavalue?.value?.id).filter(Boolean)
     const labels = await resolveWikidataLabels(awardIds)
+    if (!Object.values(labels).some(Boolean)) return null // اسم جایزه‌ها نیومد
 
     // هر جایزه با سالش جدا نگه داشته می‌شه (نه فقط شمارش) — اگه شخص یه جایزه
     // رو چند سال برده باشه، هر سالش جدا لیست می‌شه. P585 = «point in time».
@@ -244,7 +240,7 @@ export async function fetchDirectorAwards(name) {
     deduped.sort((a, b) => (b.year || 0) - (a.year || 0))
     return deduped.slice(0, 40)
   } catch {
-    return []
+    return null
   }
 }
 

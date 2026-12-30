@@ -1,8 +1,9 @@
 // فیلم‌های یک نفر در آرشیو. کارت بازیگر و پنجره‌ی او هر دو همین را می‌شمرند تا عددشان یکی باشد.
 export const normTitle = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
 
-// فیلم کوتاه (زیر ۴۰ دقیقه) معمولاً مستند مصاحبه‌ای یا گلچینه و حساب نمی‌شه
-const isShort = (f) => typeof f.runtime === 'number' && f.runtime > 0 && f.runtime < 40
+// فیلم کوتاه (زیر ۴۰ دقیقه) معمولاً مستند مصاحبه‌ای یا گلچینه و حساب نمی‌شه؛
+// مدت سریال مال یک قسمته، پس کوتاه نیست
+const isShort = (f) => f.itemType !== 'series' && typeof f.runtime === 'number' && f.runtime > 0 && f.runtime < 40
 const castNames = (f) => (Array.isArray(f.cast) ? f.cast : []).map((a) => ((typeof a === 'object' ? a?.name : a) || '').toLowerCase())
 const isNamed = (f, target) =>
   [f.director, f.producer, f.screenwriter].some((v) => (v || '').toLowerCase().includes(target)) || castNames(f).some((n) => n.includes(target))
@@ -44,15 +45,25 @@ export function personRecords(films, name, credits, index = titleIndex(films)) {
   return [...named, ...more.filter((f) => !seen.has(f.id) && seen.add(f.id))]
 }
 
+export const filmKeys = (f) => [`${normTitle(f.title) || f.title}::${f.year || ''}`, ...(f.imdbId ? [`tt:${f.imdbId}`] : [])]
+
 // بلوری و دیجیتال یک فیلم یکی حساب می‌شه؛ نماینده‌اش نسخه‌ی دیجیتاله
 export function uniqueFilms(records) {
   const out = []
   const at = new Map()
   for (const f of records) {
-    const keys = [`${normTitle(f.title) || f.title}::${f.year || ''}`, ...(f.imdbId ? [`tt:${f.imdbId}`] : [])]
+    const keys = filmKeys(f)
     const i = keys.map((k) => at.get(k)).find((n) => n !== undefined) ?? out.length
     if (i === out.length || (f.mediaType === 'digital' && out[i].mediaType !== 'digital')) out[i] = f
     for (const k of keys) at.set(k, i)
   }
   return out
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+// «30 films · 5 series»
+export function countLabel(films) {
+  const series = films.filter((f) => f.itemType === 'series').length
+  const movies = films.length - series
+  return [movies && plural(movies, 'film', 'films'), series && plural(series, 'series', 'series')].filter(Boolean).join(' · ') || '0 films'
 }
