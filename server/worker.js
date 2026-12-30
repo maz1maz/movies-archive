@@ -23,6 +23,7 @@ import { resolveLetterboxdPersonUrl, syncLetterboxdUserToReviews, parseLetterbox
 import { fetchCinemaHeadlines, fetchCinemaHeadlinesFa } from './lib/cinemaNews.js'
 import { fetchTodaysBirthdays, findPeopleInCollection, fetchUpcomingFromCollection, fetchTrendingTrailers, fetchGeneralUpcoming, fetchTrendingAndBoxOffice, fetchTrendingPeople, fetchBornTodayGeneral, fetchFestivalCalendar, ageFromBirthDate } from './lib/tmdbFeeds.js'
 import { rememberSession, forgetSession, looksLikeD1Failure, staleResponse } from './lib/staleFallback.js'
+import { findPerson, isBadBio, markSearched, searchedRecently } from './lib/personPage.js'
 import { fetchWikidataFacts, resolveWikidataLabels, emptyPersonInfo } from './lib/wikidata.js'
 import { tmdbRequest, findVerifiedImdbId, findImdbIdAndDirectorByExactTitle, findTmdbYear, applyTmdbExtras, fetchTmdbExtras, fetchDirectorAwards, fetchDirectorRecommendations } from './lib/tmdbEnrich.js'
 import { tmdbFetch } from './lib/tmdb.js'
@@ -2498,7 +2499,11 @@ async function handleFetch(request, env, ctx, viewer = null) {
           // ثبت لینک مصاحبه ساخته شده)، کش معتبر نیست — باید دوباره fetch بشه؛
           // وگرنه این آدم برای همیشه بدون عکس/بیو می‌مونه.
           const cacheHasData = cached && (cached.photo || cached.bio || cached.birthDate)
-          if (cacheHasData) {
+          // بدون زندگی‌نامه، یا متن صفحه‌ی ابهام‌زدایی («may refer to»): دوباره بگرد
+          const badBio = cached && isBadBio(cached.bio)
+          if (badBio) cached.bio = null
+          const bioKey = `personbio:${cacheKey}`
+          if (cacheHasData && (!badBio || (await searchedRecently(db, bioKey)))) {
             // ویکی‌پدیا بیو داشت ولی عکس نه: یه‌بار از TMDB امتحان کن و ذخیره کن
             if (!cached.photo) {
               const tmdbPhoto = await fetchTmdbPersonPhoto(db, env, name)
@@ -2516,41 +2521,26 @@ async function handleFetch(request, env, ctx, viewer = null) {
 
           const info = emptyPersonInfo()
           try {
-            const wikiRes = await fetch(
-              `https://en.wikipedia.org/w/api.php?action=query&format=json&prop=pageimages%7Cextracts%7Cpageprops&piprop=thumbnail&pithumbsize=200&exintro=1&explaintext=1&exsentences=3&titles=${encodeURIComponent(name)}`,
-              { headers: { 'User-Agent': 'CinefilioArchive/1.0 (personal film archive app)' } }
-            )
-            if (wikiRes.ok) {
-              const data = await wikiRes.json()
-              const pages = data?.query?.pages || {}
-              const page = Object.values(pages)[0]
-              if (page && page.thumbnail?.source) info.photo = page.thumbnail.source
-              if (page && page.extract) info.bio = page.extract.trim()
-
-              const wikidataId = page?.pageprops?.wikibase_item
-              if (wikidataId) {
-                const wd = await fetchWikidataFacts(wikidataId)
-                info.birthDate = wd.birthDate
-                info.deathDate = wd.deathDate
-                info.height = wd.height
-                info.imdbId = wd.imdbId
-                const idsToResolve = [...wd.spouseIds, ...wd.childrenIds]
-                const labels = idsToResolve.length ? await resolveWikidataLabels(idsToResolve) : {}
-                if (wd.spouseIds.length) {
-                  info.spouse = wd.spouseIds.map((id) => labels[id]).filter(Boolean).join(', ') || null
-                }
-                if (wd.childrenIds.length) {
-                  info.children = wd.childrenIds.map((id) => labels[id]).filter(Boolean).join(', ') || null
-                }
-              }
+            const person = await findPerson(env, name)
+            Object.assign(info, { photo: cached?.photo || person.photo, bio: person.bio, birthDate: person.birthDate, deathDate: person.deathDate, imdbId: person.imdbId })
+            if (person.qid) {
+              const wd = await fetchWikidataFacts(person.qid)
+              info.birthDate = wd.birthDate || info.birthDate
+              info.deathDate = wd.deathDate || info.deathDate
+              info.height = wd.height
+              info.imdbId = wd.imdbId || info.imdbId
+              const labels = await resolveWikidataLabels([...wd.spouseIds, ...wd.childrenIds])
+              info.spouse = wd.spouseIds.map((id) => labels[id]).filter(Boolean).join(', ') || null
+              info.children = wd.childrenIds.map((id) => labels[id]).filter(Boolean).join(', ') || null
             }
           } catch {
             // شبکه/ویکی‌پدیا در دسترس نبود؛ چیزی رو کش نمی‌کنیم
-            return json(emptyPersonInfo(), 200, corsHeaders)
+            return json(cached ? { ...cached, age: null } : emptyPersonInfo(), 200, corsHeaders)
           }
 
           if (!info.photo) info.photo = await fetchTmdbPersonPhoto(db, env, name)
-          info.letterboxdUrl = await resolveLetterboxdPersonUrl(name)
+          info.letterboxdUrl = cached?.letterboxdUrl || (await resolveLetterboxdPersonUrl(name))
+          if (!info.bio) await markSearched(db, bioKey)
 
           // اگه ویکی‌پدیا هیچی برنگردوند (نه عکس نه بیو نه تاریخ تولد) احتمالاً
           // یه مشکل موقتی بوده (نه این‌که واقعاً صفحه‌ای نداره) — کش نکن، دفعه‌ی
@@ -2611,20 +2601,21 @@ async function handleFetch(request, env, ctx, viewer = null) {
           const isEmpty = JSON.parse(cached?.recommendations || '[]').length === 0
           const ttl = isEmpty ? 1 * 24 * 60 * 60 * 1000 : 30 * 24 * 60 * 60 * 1000
           const cacheFresh = cached?.fetchedAt && Date.now() - new Date(cached.fetchedAt).getTime() < ttl
-          if (cacheFresh) {
-            return json(
-              { awards: JSON.parse(cached.awards || '[]'), recommendations: JSON.parse(cached.recommendations || '[]') },
-              200,
-              corsHeaders
-            )
-          }
+          const oldAwards = JSON.parse(cached?.awards || '[]')
+          const oldRecs = JSON.parse(cached?.recommendations || '[]')
+          // جایزه‌ی خالیِ قدیمی ممکنه از پیدا نشدن صفحه‌ی شخص باشه؛ هفته‌ای یک بار دوباره بگرد
+          const awardsKey = `personawards:${cacheKey}`
+          const awardsDone = cacheFresh && (oldAwards.length > 0 || (await searchedRecently(db, awardsKey)))
+          if (awardsDone) return json({ awards: oldAwards, recommendations: oldRecs }, 200, corsHeaders)
 
-          const [awards, fetchedRecs] = await Promise.all([
-            fetchDirectorAwards(name),
-            fetchDirectorRecommendations(db, name, env),
+          const [fetchedAwards, fetchedRecs] = await Promise.all([
+            fetchDirectorAwards(env, name),
+            cacheFresh ? oldRecs : fetchDirectorRecommendations(db, name, env),
           ])
-          // null یعنی OMDb جواب نداد — لیست قبلی (اگه بود) رو نگه می‌داریم.
-          const recommendations = fetchedRecs ?? JSON.parse(cached?.recommendations || '[]')
+          // null یعنی سرویس جواب نداد — لیست قبلی (اگه بود) رو نگه می‌داریم.
+          const awards = fetchedAwards ?? oldAwards
+          const recommendations = fetchedRecs ?? oldRecs
+          if (fetchedAwards?.length === 0) await markSearched(db, awardsKey)
 
           await db
             .prepare(

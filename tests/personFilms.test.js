@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { personRecords, uniqueFilms } from '../src/utils/personFilms.js'
+import { countLabel, personRecords, uniqueFilms } from '../src/utils/personFilms.js'
 
 const film = (id, title, year, more = {}) => ({ id, title, year, cast: ['A', 'B', 'C'], mediaType: 'physical', ...more })
 const films = [
@@ -23,4 +23,11 @@ test('فیلم‌هایی که بازیگر در آن‌ها ذخیره نشده
 
 test('فیلم‌شناسی یک هم‌نام قاطی نمی‌شود', () => {
   assert.deepEqual(ids('Sam Reid', [{ t: 'Belle', o: null, y: 2013 }]), [1])
+})
+
+test('سریال با قسمت کوتاه حذف نمی‌شود و جدا شمرده می‌شود', () => {
+  const list = [film(1, 'Movie', 2000, { cast: ['Z'] }), film(2, 'Sitcom', 2001, { cast: ['Z'], runtime: 22, itemType: 'series' })]
+  const found = personRecords(list, 'Z', null)
+  assert.equal(found.length, 2)
+  assert.equal(countLabel(found), '1 film · 1 series')
 })
