@@ -11,6 +11,7 @@ import { enrichFilm } from './omdb.js'
 import { findDuplicates } from './lib/duplicates.js'
 import { publicSearch } from './lib/publicSearch.js'
 import { words, closeTitles } from '../src/utils/homeSearch.js'
+import { viewerDenied, viewerResponse } from './lib/viewer.js'
 import { fetchTotalSeasons, enrichSeriesFromTVMazeById, fetchTvMazePersonUpcoming } from './tvmaze.js'
 import * as XLSX from 'xlsx'
 import { archivePageResponse, browseTotalKey } from './lib/archiveCache.js'
@@ -293,7 +294,7 @@ async function runScheduled(event, env, ctx) {
     }
 }
 
-async function handleFetch(request, env, ctx) {
+async function handleFetch(request, env, ctx, viewer = null) {
     const url = new URL(request.url)
     const { pathname } = url
     const method = request.method
@@ -327,7 +328,14 @@ async function handleFetch(request, env, ctx) {
     const db = env.DB // D1 binding
 
     // کاربر لاگین‌شده‌ی فعلی (از روی کوکی سشن) — مهمان‌ها null می‌گیرن.
-    let currentUser = await getSessionUser(db, request)
+    let currentUser = viewer || await getSessionUser(db, request)
+    if (currentUser?.role === 'viewer' && !viewer) {
+      if (viewerDenied(method, pathname)) return json({ error: 'This account is view-only' }, 403, corsHeaders)
+      // بدون If-None-Match: وگرنه 304 نسخه‌ی کامل حساب دیگه‌ی همین مرورگر رو نشون می‌داد
+      const plain = new Request(request)
+      plain.headers.delete('If-None-Match')
+      return viewerResponse(await handleFetch(plain, env, ctx, currentUser))
+    }
     // سشن رو تو KV هم یادداشت می‌کنیم تا وقتی D1 بلاک بود هنوز بشه لاگین‌شده فیلم‌ها رو دید
     if (currentUser && ctx?.waitUntil) ctx.waitUntil(rememberSession(env, request, currentUser))
     // اپ تلویزیون (فقط خواندنی): کوکی cf_app با توکن سرور، بدون لاگین.
@@ -1394,12 +1402,6 @@ async function handleFetch(request, env, ctx) {
         const denied = requireAuth()
         if (denied) return denied
         const body = await request.json()
-        // نقش viewer فقط اجازه‌ی تغییر امتیاز/ریویوی شخصی خودش رو داره — نه
-        // بقیه‌ی فیلدها. اگه body شامل چیزی خارج از این لیست بود، بلاکش کن.
-        const VIEWER_ALLOWED_FIELDS = ['myRating', 'personalReview', 'personalReviewUrl', 'personalReviewDate', 'myReview', 'reviews']
-        if (currentUser?.role === 'viewer' && Object.keys(body).some((k) => !VIEWER_ALLOWED_FIELDS.includes(k))) {
-          return json({ error: 'Viewer accounts can only update their own rating/review' }, 403, corsHeaders)
-        }
         const existing = await db.prepare('SELECT * FROM films WHERE id = ?').bind(patchMatch[1]).first()
         if (!existing) return json({ error: 'not found' }, 404, corsHeaders)
         const updated = { ...parseFilmRow(existing) }

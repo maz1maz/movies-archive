@@ -148,7 +148,7 @@ export default function Header({
   const [azOpen, setAzOpen] = useState(false)
   const [condensed, setCondensed] = useState(false)
   const [jumpValue, setJumpValue] = useState('')
-  const { user, isGuest, isAdmin, logout, openLogin, setAdminOpen } = useAuth()
+  const { user, isGuest, isViewer, isAdmin, logout, openLogin, setAdminOpen } = useAuth()
 
   // برای مهمان‌ها، به‌جای اجرای عملیات نوشتنی، مدال ورود باز می‌شه.
   const guarded = (fn) => () => {
@@ -471,6 +471,7 @@ export default function Header({
             </button>
 
             <div className={menuOpen ? 'header-menu-panel open' : 'header-menu-panel'}>
+              {!isViewer && (
               <div className="header-menu-section">
                 <button
                   type="button"
@@ -503,6 +504,7 @@ export default function Header({
                   + Add Blu-rays from Text
                 </button>
               </div>
+              )}
               <div className="header-menu-section">
                 <div className="header-menu-section-title">Account</div>
                 {isGuest ? (
@@ -512,7 +514,7 @@ export default function Header({
                 ) : (
                   <>
                     <div style={{ padding: '4px 12px', color: 'var(--muted)', fontSize: 13 }}>
-                      {user.username} {isAdmin ? '(Admin)' : ''}
+                      {user.username} {isAdmin ? '(Admin)' : isViewer ? '(View only)' : ''}
                     </div>
                     {isAdmin && (
                       <button type="button" onClick={() => { setAdminOpen(true); setMenuOpen(false) }}>
@@ -525,6 +527,7 @@ export default function Header({
                   </>
                 )}
               </div>
+              {!isViewer && (
               <div className="header-menu-section">
                 <div className="header-menu-section-title">Tools</div>
                 <button
@@ -614,7 +617,8 @@ export default function Header({
                   <IconSparkles width={15} height={15} /> Films without year
                 </button>
               </div>
-
+              )}
+              {!isViewer && (
               <div className="header-menu-section">
                 <div className="header-menu-section-title">Import / Export</div>
                 <button
@@ -650,6 +654,7 @@ export default function Header({
                   <IconUpload width={15} height={15} /> Import Ratings (Letterboxd/IMDb)
                 </button>
               </div>
+              )}
             </div>
           </div>
 

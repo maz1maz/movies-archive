@@ -871,7 +871,7 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
           })()}
 
           <div className="cine-poster-actions">
-            {film.borrowedTo ? (
+            {onManageLoan && (film.borrowedTo ? (
               <button
                 className="loan-badge active-loan-btn"
                 onClick={() => onManageLoan && onManageLoan(film)}
@@ -887,7 +887,7 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
               >
                 <IconHandshake width={13} height={13} /> Lend Film
               </button>
-            )}
+            ))}
 
             <button
               className="loan-badge manage-loan-btn"
