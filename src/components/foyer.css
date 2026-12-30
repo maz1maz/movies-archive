@@ -10,6 +10,9 @@
 .foy-hero,.foy-feature{position:relative;isolation:isolate;display:flex;align-items:center;min-height:clamp(510px,46vw,78vh);padding:50px var(--pad);overflow:hidden}
 .foy-hero img,.foy-feature img,.foy-grid img,.foy-strip img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .foy-hero img,.foy-feature img{z-index:-2}
+.foy-hero .sure-blur,.foy-feature .sure-blur{filter:blur(14px);transform:scale(1.05);z-index:-3}
+.foyer .sure-image{opacity:0;transition:opacity .5s,transform .5s}
+.foyer .sure-image[data-shown=true]{opacity:1}
 .foy-hero:before,.foy-feature:before,.foy-grid button:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#050504de,transparent 75%),linear-gradient(transparent 75%,#090908a6);z-index:-1}
 .foyer .landing-h1,.foyer h2:not(.landing-h2){font:400 clamp(66px,7.1vw,136px)/1.03 var(--font-display);letter-spacing:-.018em;margin:0;color:var(--cream)}
 .foy-copy p,.foy-feature p,.foy-footer p{font:italic clamp(25px,2.7vw,55px)/1.22 var(--font-display);color:var(--brass);margin:12px 0 36px}

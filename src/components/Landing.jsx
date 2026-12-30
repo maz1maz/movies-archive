@@ -26,6 +26,13 @@ const wrap = (i) => ((i % FEATURED.length) + FEATURED.length) % FEATURED.length
 // گوشی: عکس ایستاده
 const HERO = window.matchMedia('(max-width: 700px)').matches ? '/foyer/screen.webp' : '/foyer/library.webp'
 
+// نسخه‌ی خیلی کوچیک همین سه عکس، تا رسیدن عکس اصلی
+const BLUR = {
+  '/foyer/library.webp': 'data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAADQAwCdASogABAAPu1iqU2ppaOiMAgBMB2JZQABHusjy02UKq3gXkgA/v5txdgJqBTkj0U/qUfToHtJZYPieopjkjLI+4g2zI6ABNJDprlJADnM1EZ8xrPAiyn+AAAA',
+  '/foyer/noir.webp': 'data:image/webp;base64,UklGRmwAAABXRUJQVlA4IGAAAACQAwCdASogAAsAPu1iqU2ppaOiMAgBMB2JaQABHukWZ+7vcjoAAP7+FgUjlyN423FMl01k5qn+MhuE0fcCKFobQLi3tR9ODBDvngp9Wf+Q5/tPKi3IE1WdiKcMtP8+AAA=',
+  '/foyer/screen.webp': 'data:image/webp;base64,UklGRqIAAABXRUJQVlA4IJYAAABQBQCdASoSACAAPu1gq1AppSOisBgIATAdiWUApawQ75BT9kGv5/RXDJd7ixXzKn5DQEAA/u94iuwfhl8qtilFSlkIlf/W6L4EAm/AVwjTw1juiIzl1OTl8Emd/jx3egxIxpQNE2R+rqg8s1Wyga9Mfm10wodQP7iOQzqItm+Dq3du+izTG8ZigSUHW2IwQ8zBhW/AAAA=',
+}
+
 const TOURS = [
   { title: 'Discover Cinema', art: '/discover-banners/the-year-in-film.webp', text: 'Explore film movements, genres and the craft of filmmaking.' },
   { title: 'World Cinema', art: '/insights-banners/countries.webp', text: 'Travel through the archive by country of production.' },
@@ -132,7 +139,7 @@ export default function Landing() {
 
       <main>
         <section className="foy-hero">
-          <SureImage fetchPriority="high" src={HERO} alt="" />
+          <SureImage fetchPriority="high" src={HERO} blur={BLUR[HERO]} alt="" />
           <div className="foy-copy">
             <h1 className="landing-h1">Cinefilm Archive</h1>
             <p>A lifetime of cinema, in one collection.</p>
@@ -159,7 +166,7 @@ export default function Landing() {
 
         <section id="featured" aria-label="Featured collection">
           <div className="foy-feature" key={featured.name}>
-            <SureImage src={featured.art} alt="" />
+            <SureImage src={featured.art} blur={BLUR[featured.art]} alt="" />
             <div aria-live="polite">
               <small>Featured Collection</small>
               <h2>{featured.name}</h2>
