@@ -1,5 +1,5 @@
 import { proxyImg } from '../utils/proxyImg.js'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { IconLayers, IconTV, IconBarChart, IconDisc, IconStar, IconFilm, IconSearch, IconClose, IconSparkles, IconNewspaper, IconChevronRight, IconTrophy, IconMasks, IconGear } from './icons.jsx'
 import PosterCollage from './PosterCollage.jsx'
 
@@ -67,13 +67,41 @@ export default function FolderNav({
   const [query, setQuery] = useState('')
   const [browseOpen, setBrowseOpen] = useState(true)
 
+  // تا وقتی کل آرشیو دانلود نشده (اینترنت کند، یا واسط)، یا دانلودش شکست خورده،
+  // از خود سرور می‌پرسیم. قبلاً تو این مدت به‌اشتباه «No matches» نشون داده می‌شد.
+  const archiveReady = Array.isArray(allFilms) && allFilms.length > 0
+  const term = query.trim()
+  const [remote, setRemote] = useState({ term: '', films: [], error: false })
+  useEffect(() => {
+    if (archiveReady || term.length < 2) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams({ q: term, limit: '60', offset: '0' })
+      fetch('/api/films?' + params, { signal: controller.signal })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+        .then((rows) => {
+          if (!Array.isArray(rows)) throw new Error('Invalid response')
+          if (!controller.signal.aborted) setRemote({ term, films: rows, error: false })
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setRemote({ term, films: [], error: true })
+        })
+    }, 350)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [archiveReady, term])
+  const remotePending = !archiveReady && remote.term !== term
+  const searchFilms = archiveReady ? allFilms : remotePending ? null : remote.films
+
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (q.length < 2 || !Array.isArray(allFilms)) return []
+    if (q.length < 2 || !Array.isArray(searchFilms)) return []
     const wordBoundaryRe = new RegExp(`\\b${escapeRegex(q)}`, 'i')
     const compact = q.replace(/\s+/g, '')
     const scored = []
-    for (const film of allFilms) {
+    for (const film of searchFilms) {
       const score = matchScore(film, q, wordBoundaryRe, compact)
       if (score > 0) scored.push({ film, score })
     }
@@ -101,7 +129,7 @@ export default function FolderNav({
       deduped.push({ ...primary, __hasBoth: Boolean(physical && digital) })
     }
     return deduped
-  }, [query, allFilms])
+  }, [query, searchFilms])
 
   const searching = query.trim().length >= 2
 
@@ -164,7 +192,13 @@ export default function FolderNav({
             {searching && (
               <div className="folder-nav-search-results">
                 {results.length === 0 ? (
-                  <p className="folder-nav-search-empty">No matches in the whole archive.</p>
+                  <p className="folder-nav-search-empty" role="status">
+                    {remotePending
+                      ? 'Searching…'
+                      : !archiveReady && remote.error
+                      ? 'Search failed. Check your connection and try again.'
+                      : 'No matches in the whole archive.'}
+                  </p>
                 ) : (
                   results.map((f) => (
                     <button key={f.id} type="button" className="folder-nav-search-row" onClick={() => onOpenFilm(f)}>
