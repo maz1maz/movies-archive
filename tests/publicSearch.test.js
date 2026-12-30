@@ -17,6 +17,7 @@ async function setup(t) {
   sql.exec(`UPDATE films SET "cast"='[{"name":"Guy Pearce","photo":"secret-photo"}]', wikidata='{"subjects":["memory"],"faTitle":"یادگاری","faWiki":"secret-link"}', seasonDrives='secret-drive', personalReview='secret-review', myRating=5`)
   add.run('secret-id-2', 'Memento (Nolan)', 2000, 'tt1', 'digital', 8.4)
   for (let i = 0; i < 12; i++) add.run('secret-id-a' + i, 'Alien Story ' + 'x'.repeat(i + 1), 1980 + i, null, 'physical', 9)
+  add.run('secret-id-c', 'Cosmos: A Spacetime Odyssey', 2014, 'tt3', 'digital', 8)
   add.run('secret-id-b', 'Alien', 1979, 'tt2', 'physical', 8)
   sql.exec("INSERT INTO films_fts(films_fts) VALUES('rebuild')")
   const DB = {
@@ -49,6 +50,10 @@ test('عنوان دقیق اول است، نتیجه‌ها محدودند و ا
   const alien = JSON.parse((await get('/api/public/search?q=alien')).text).films
   assert.equal(alien.length, 6)
   assert.equal(alien[0].title, 'Alien')
+  for (const q of ['cosmos%20a%20space', 'odyssey%20cosmos']) {
+    const hit = JSON.parse((await get('/api/public/search?q=' + q)).text)
+    assert.deepEqual([hit.films.map((f) => f.title), hit.suggested], [['Cosmos: A Spacetime Odyssey'], false], q)
+  }
   const typo = JSON.parse((await get('/api/public/search?q=Momento')).text)
   assert.equal(typo.suggested, true)
   assert.equal(typo.films[0].title, 'Memento')
