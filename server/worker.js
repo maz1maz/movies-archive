@@ -24,7 +24,7 @@ import { resolveLetterboxdPersonUrl, syncLetterboxdUserToReviews, parseLetterbox
 import { fetchCinemaHeadlines, fetchCinemaHeadlinesFa } from './lib/cinemaNews.js'
 import { fetchTodaysBirthdays, findPeopleInCollection, fetchUpcomingFromCollection, fetchTrendingTrailers, fetchGeneralUpcoming, fetchTrendingAndBoxOffice, fetchTrendingPeople, fetchBornTodayGeneral, fetchFestivalCalendar, ageFromBirthDate } from './lib/tmdbFeeds.js'
 import { rememberSession, forgetSession, looksLikeD1Failure, staleResponse } from './lib/staleFallback.js'
-import { findPerson, isBadBio, markSearched, searchedRecently } from './lib/personPage.js'
+import { addAwardPosters, needsPosters, findPerson, isBadBio, markSearched, searchedRecently } from './lib/personPage.js'
 import { fetchWikidataFacts, resolveWikidataLabels, emptyPersonInfo } from './lib/wikidata.js'
 import { tmdbRequest, findVerifiedImdbId, findImdbIdAndDirectorByExactTitle, findTmdbYear, applyTmdbExtras, fetchTmdbExtras, fetchDirectorAwards, fetchDirectorRecommendations } from './lib/tmdbEnrich.js'
 import { tmdbFetch } from './lib/tmdb.js'
@@ -2617,14 +2617,22 @@ async function handleFetch(request, env, ctx, viewer = null) {
           // جایزه‌ی خالیِ قدیمی ممکنه از پیدا نشدن صفحه‌ی شخص باشه؛ هفته‌ای یک بار دوباره بگرد
           const awardsKey = `personawards:${cacheKey}`
           const awardsDone = cacheFresh && (oldAwards.length > 0 || (await searchedRecently(db, awardsKey)))
-          if (awardsDone) return json({ awards: oldAwards, recommendations: oldRecs }, 200, corsHeaders)
+          // قطعی TMDB نباید خود جایزه‌ها رو پنهان کنه؛ دفعه‌ی بعد دوباره امتحان می‌شه
+          const withPosters = (list) => addAwardPosters(env, name, list).catch(() => list)
+          if (awardsDone) {
+            const awards = await withPosters(oldAwards)
+            if (needsPosters(oldAwards) && !needsPosters(awards)) {
+              await db.prepare('UPDATE director_extras SET awards = ? WHERE name = ?').bind(JSON.stringify(awards), cacheKey).run()
+            }
+            return json({ awards, recommendations: oldRecs }, 200, corsHeaders)
+          }
 
           const [fetchedAwards, fetchedRecs] = await Promise.all([
             fetchDirectorAwards(env, name),
             cacheFresh ? oldRecs : fetchDirectorRecommendations(db, name, env),
           ])
           // null یعنی سرویس جواب نداد — لیست قبلی (اگه بود) رو نگه می‌داریم.
-          const awards = fetchedAwards ?? oldAwards
+          const awards = await withPosters(fetchedAwards ?? oldAwards)
           const recommendations = fetchedRecs ?? oldRecs
           if (fetchedAwards?.length === 0) await markSearched(db, awardsKey)
 

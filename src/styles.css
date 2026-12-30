@@ -4040,6 +4040,18 @@ body.light .header {
 .person-recommendation-ratings .badge-letterboxd {
   color: #00e054;
 }
+/* پیشنهادهای پنجره‌ی هنرمند: پوستر بزرگ (همین کلاس‌ها در اخبار سینما کوچک می‌مونن) */
+.person-recommendations .person-recommendation-item { padding: 10px; gap: 12px; }
+.person-recommendations .person-recommendation-link { gap: 14px; }
+.person-recommendations .person-recommendation-poster { width: 96px; height: 144px; border-radius: 7px; }
+.person-recommendations .person-recommendation-info { gap: 6px; text-align: start; }
+.person-recommendations .person-recommendation-title { font-size: 15px; line-height: 1.35; }
+.person-recommendations .person-recommendation-ratings { flex-wrap: wrap; font-size: 13px; }
+@media (max-width: 600px) {
+  .person-recommendations .person-recommendation-item { flex-wrap: wrap; }
+  .person-recommendations .person-recommendation-link { flex: 1 0 100%; }
+  .person-recommendations .person-recommendation-poster { width: 80px; height: 120px; }
+}
 .person-avatar-deceased .person-avatar-photo {
   filter: grayscale(1) contrast(1.05);
 }
@@ -4575,7 +4587,6 @@ body.light .header {
 }
 .person-film-open:focus-visible { outline: none; }
 .person-film-card .person-recommendation-order { position: relative; z-index: 4; margin: auto 10px 10px; padding-block: 5px; }
-.person-award-work .person-recommendation-order { margin-inline-start: 8px; }
 .person-film-card:hover {
   transform: translateY(-5px);
   border-color: var(--accent);
@@ -11135,38 +11146,53 @@ body.light .marquee-band::after {
   opacity: 0;
 }
 
-/* جوایز کارگردان: ردیف‌های ساده با خط جداکننده، سال طلایی سمت چپ */
-.person-awards-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* جوایز هنرمند: هر فیلم یک کارت با پوستر، و جایزه‌هاش زیر هم */
+.person-award-groups, .person-award-list { list-style: none; margin: 0; padding: 0; }
+.person-award-groups { display: grid; gap: 10px; margin-bottom: 10px; text-align: start; }
+.person-award-group {
+  display: flex;
+  gap: 14px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, #d4af37 26%, var(--border));
+  border-radius: 10px;
+  background: linear-gradient(100deg, color-mix(in srgb, #d4af37 9%, var(--surface-2)), var(--surface-2) 55%);
 }
-.person-award-row {
+.person-award-poster {
+  flex: none;
   display: grid;
-  grid-template-columns: 44px 1fr;
-  gap: 12px;
-  align-items: baseline;
-  padding: 7px 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  place-items: center;
+  align-self: flex-start;
+  width: 72px;
+  height: 108px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 7px;
+  background: color-mix(in srgb, #d4af37 12%, var(--surface-3));
+  color: #d4af37;
+}
+button.person-award-poster { cursor: pointer; }
+.person-award-poster img { width: 100%; height: 100%; object-fit: cover; }
+.person-award-body { flex: 1; min-width: 0; }
+.person-award-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 6px; font-size: 15px; line-height: 1.35; color: var(--text); }
+.person-award-head .person-award-own, .person-award-head .person-recommendation-order { margin: 0; }
+.person-award-head .person-award-imdb-link { font-weight: 700; }
+.person-award-list li {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  gap: 9px;
+  padding: 4px 0;
   font-size: 13px;
   line-height: 1.4;
 }
-.person-award-row:last-child {
-  border-bottom: 0;
+.person-award-cup { display: grid; height: 1.4em; place-items: center; }
+.person-award-text { color: var(--text); }
+.person-award-year { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .person-award-group { gap: 11px; }
+  .person-award-poster { width: 56px; height: 84px; }
 }
-.person-award-year {
-  color: #d4af37;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.person-award-text {
-  color: var(--text);
-}
-.person-award-work {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-}
+.person-award-poster:not(:has(img)) { height: 56px; } /* فیلمی که نداری پوستر نداره؛ کارتش کوتاه بمونه */
 .person-award-own {
   display: inline-flex;
   align-items: center;
@@ -11191,25 +11217,6 @@ body.light .marquee-band::after {
 }
 .person-award-own:hover {
   background: color-mix(in srgb, currentColor 15%, transparent);
-}
-.person-award-work .person-recommendation-order {
-  margin-inline-start: 8px;
-  font-style: normal;
-  vertical-align: middle;
-}
-.person-award-fest {
-  display: inline-block;
-  min-width: 30px;
-  margin-inline-end: 7px;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--fest) 18%, transparent);
-  color: var(--fest);
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-align: center;
-  vertical-align: 1px;
 }
 .crew-avatar {
   width: 26px;

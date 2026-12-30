@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { IconClose, IconUser, IconPin, IconDisc, IconHardDrive } from './icons.jsx'
+import { IconClose, IconUser, IconPin, IconDisc, IconHardDrive, IconTrophy } from './icons.jsx'
 import ImageLightbox from './ImageLightbox.jsx'
 import { addToOrderList } from '../utils/orderList.js'
 import { proxyImg } from '../utils/proxyImg.js'
@@ -9,24 +9,22 @@ import { imdbUrl, imdbPersonUrl } from '../utils/imdbLink.js'
 import { buildSlotIndex, slotLabel } from '../utils/shelfOrder.js'
 import { countLabel, filmKeys, normTitle, personRecords, titleIndex, uniqueFilms } from '../utils/personFilms.js'
 
-// نشانِ کوچکِ جشنواره/جایزه از روی اسم جایزه (رنگ و مخففِ هر جشنواره)
+// رنگ جامِ هر جایزه از روی اسمش
 const FESTIVALS = [
-  [/cannes|palme/i, 'CAN', '#d4af37'],
-  [/berlin|golden bear|silver bear/i, 'BER', '#e2483d'],
-  [/venice|golden lion|silver lion|volpi/i, 'VEN', '#e8a33d'],
-  [/academy award|oscar/i, 'OSC', '#c9a227'],
-  [/c[ée]sar/i, 'CÉS', '#b8b8c8'],
-  [/bafta/i, 'BAF', '#9a7b4f'],
-  [/golden globe/i, 'GG', '#f0c75e'],
-  [/european film/i, 'EFA', '#4ea1ff'],
-  [/sundance/i, 'SUN', '#f08a24'],
-  [/toronto|tiff/i, 'TIF', '#e05a8a'],
-  [/critics|national board|nbr/i, 'CRI', '#8fa3b8'],
+  [/cannes|palme/i, '#d4af37'],
+  [/berlin|golden bear|silver bear/i, '#e2483d'],
+  [/venice|golden lion|silver lion|volpi/i, '#e8a33d'],
+  [/academy award|oscar/i, '#c9a227'],
+  [/c[ée]sar/i, '#b8b8c8'],
+  [/bafta/i, '#9a7b4f'],
+  [/golden globe/i, '#f0c75e'],
+  [/european film/i, '#4ea1ff'],
+  [/sundance/i, '#f08a24'],
+  [/toronto|tiff/i, '#e05a8a'],
+  [/critics|national board|nbr/i, '#8fa3b8'],
 ]
-const festivalOf = (label) => {
-  const hit = FESTIVALS.find(([re]) => re.test(label || ''))
-  return hit ? { abbr: hit[1], color: hit[2] } : null
-}
+const awardColor = (label) => FESTIVALS.find(([re]) => re.test(label || ''))?.[1] || '#d4af37'
+const FIRST_AWARD_GROUPS = 5
 
 function RecommendationOrderButton({ title, year, director, source = 'Director recommendations', label = 'Order' }) {
   const { isViewer } = useAuth()
@@ -202,6 +200,20 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
     return hits
   }
 
+  // جایزه‌های هر فیلم زیر پوستر خودش جمع می‌شن؛ قبلاً اسم فیلم و نشانش برای هر جایزه تکرار می‌شد
+  const groupAwards = (awards) => {
+    const groups = new Map()
+    for (const a of awards) {
+      const key = normTitle(a.forWork)
+      if (!groups.has(key)) groups.set(key, { key, work: a.forWork || null, awards: [], copies: [] })
+      const g = groups.get(key)
+      g.awards.push(a)
+      if (!g.copies.length) g.copies = archiveCopiesForAward(a)
+    }
+    // جایزه‌های بدون فیلم مشخص، آخر
+    return [...groups.values()].sort((x, y) => Number(!x.work) - Number(!y.work))
+  }
+
   const isDirector = dedupedFilms.some((f) => (f.director || '').toLowerCase().includes(target))
   const isWriter = dedupedFilms.some((f) => (f.screenwriter || '').toLowerCase().includes(target))
   const isProducer = dedupedFilms.some((f) => (f.producer || '').toLowerCase().includes(target))
@@ -362,8 +374,10 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
 
   const [directorExtras, setDirectorExtras] = useState(null)
   const [extrasLoading, setExtrasLoading] = useState(false)
+  const [allAwards, setAllAwards] = useState(false)
   useEffect(() => {
     setDirectorExtras(null)
+    setAllAwards(false)
     if (!personName) return
     setExtrasLoading(true)
     let cancelled = false
@@ -497,59 +511,78 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
                 {directorExtras?.awards?.length > 0 && (
                   <div className="person-awards">
                     <h4 className="person-extras-title">Awards ({directorExtras.awards.length})</h4>
-                    {/* لیست ساده: سال | جایزه + فیلم — بدون باکس دور هر ردیف */}
-                    <ul className="person-awards-rows">
-                      {directorExtras.awards.map((a, i) => {
-                        const copies = archiveCopiesForAward(a)
-                        // دکمه‌ی Order فقط روی اولین جایزه‌ی هر فیلمِ ناموجود
-                        const firstForWork =
-                          a.forWork && directorExtras.awards.findIndex((b) => normTitle(b.forWork) === normTitle(a.forWork)) === i
-                        const physical = copies.find((f) => f.mediaType !== 'digital')
-                        const digital = copies.find((f) => f.mediaType === 'digital')
-                        return (
-                          <li key={`${a.label}-${a.year}-${i}`} className="person-award-row">
-                            <span className="person-award-year">{a.year || '—'}</span>
-                            <span className="person-award-text">
-                              {(() => {
-                                const fest = festivalOf(a.label)
-                                return fest ? (
-                                  <span className="person-award-fest" style={{ '--fest': fest.color }} aria-hidden="true">{fest.abbr}</span>
-                                ) : null
-                              })()}
-                              {a.label}
-                              {a.forWork && (
-                                <em className="person-award-work">
-                                  {copies.length === 0 ? (
-                                    // فیلمی که نداری — اسمش به IMDb لینک می‌شه
-                                    <a href={imdbUrl({ title: a.forWork, year: a.year })} target="_blank" rel="noopener noreferrer" className="person-award-imdb-link">
-                                      {a.forWork}
-                                    </a>
+                    {(() => {
+                      const groups = groupAwards(directorExtras.awards)
+                      const shown = allAwards ? groups : groups.slice(0, FIRST_AWARD_GROUPS)
+                      return (
+                        <>
+                          <ul className="person-award-groups">
+                            {shown.map((g) => {
+                              const physical = g.copies.find((f) => f.mediaType !== 'digital')
+                              const digital = g.copies.find((f) => f.mediaType === 'digital')
+                              const own = physical || digital
+                              const poster = own?.poster || g.awards.find((a) => a.poster)?.poster || directorExtras.recommendations?.find((r) => normTitle(r.title) === g.key)?.poster
+                              const art = poster ? <img src={proxyImg(poster)} alt="" loading="lazy" /> : <IconTrophy width={24} height={24} />
+                              return (
+                                <li key={g.key || 'other'} className="person-award-group">
+                                  {own ? (
+                                    <button type="button" className="person-award-poster" onClick={() => onSelectFilm(own)} aria-label={`Open ${own.title}`}>
+                                      {art}
+                                    </button>
                                   ) : (
-                                    a.forWork
+                                    <span className="person-award-poster" aria-hidden="true">{art}</span>
                                   )}
-                                  {physical && (
-                                    <button type="button" className="person-award-own is-bluray" title="Blu-ray in your archive" onClick={() => onSelectFilm(physical)}>
-                                      <IconDisc width={11} height={11} /> Blu-ray
-                                    </button>
-                                  )}
-                                  {digital && (
-                                    <button type="button" className="person-award-own is-digital" title="Digital copy in your archive" onClick={() => onSelectFilm(digital)}>
-                                      <IconHardDrive width={11} height={11} /> Digital
-                                    </button>
-                                  )}
-                                  {digital && firstForWork && needsBluray(digital) && (
-                                    <RecommendationOrderButton title={digital.title} year={digital.year} director={digital.director} source="Blu-ray upgrade" label="Order Blu-ray" />
-                                  )}
-                                  {copies.length === 0 && firstForWork && (
-                                    <RecommendationOrderButton title={a.forWork} director={personName} source="Director awards" />
-                                  )}
-                                </em>
-                              )}
-                            </span>
-                          </li>
-                        )
-                      })}
-                    </ul>
+                                  <div className="person-award-body">
+                                    <div className="person-award-head">
+                                      {!g.work ? (
+                                        <strong>Career honours</strong>
+                                      ) : own ? (
+                                        <strong>{g.work}</strong>
+                                      ) : (
+                                        // فیلمی که نداری — اسمش به IMDb لینک می‌شه
+                                        <a href={imdbUrl({ title: g.work, year: g.awards[0].year })} target="_blank" rel="noopener noreferrer" className="person-award-imdb-link">
+                                          {g.work}
+                                        </a>
+                                      )}
+                                      {physical && (
+                                        <button type="button" className="person-award-own is-bluray" title="Blu-ray in your archive" onClick={() => onSelectFilm(physical)}>
+                                          <IconDisc width={11} height={11} /> Blu-ray
+                                        </button>
+                                      )}
+                                      {digital && (
+                                        <button type="button" className="person-award-own is-digital" title="Digital copy in your archive" onClick={() => onSelectFilm(digital)}>
+                                          <IconHardDrive width={11} height={11} /> Digital
+                                        </button>
+                                      )}
+                                      {digital && needsBluray(digital) && (
+                                        <RecommendationOrderButton title={digital.title} year={digital.year} director={digital.director} source="Blu-ray upgrade" label="Order Blu-ray" />
+                                      )}
+                                      {g.work && !own && <RecommendationOrderButton title={g.work} director={personName} source="Director awards" />}
+                                    </div>
+                                    <ul className="person-award-list">
+                                      {g.awards.map((a, i) => (
+                                        <li key={`${a.label}-${a.year}-${i}`}>
+                                          <span className="person-award-cup" style={{ color: awardColor(a.label) }} aria-hidden="true">
+                                            <IconTrophy width={14} height={14} />
+                                          </span>
+                                          <span className="person-award-text">{a.label}</span>
+                                          <span className="person-award-year">{a.year || ''}</span>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                          {groups.length > shown.length && (
+                            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAllAwards(true)}>
+                              Show all {directorExtras.awards.length} awards
+                            </button>
+                          )}
+                        </>
+                      )
+                    })()}
                   </div>
                 )}
 
