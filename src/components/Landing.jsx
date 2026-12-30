@@ -227,7 +227,7 @@ export default function Landing() {
       <footer className="foy-footer">
         <small>Behind the collection</small>
         <h2>One ticket, infinite stories.</h2>
-        <p>Curated by Alireza Mazlaghani</p>
+        <p>Collected by Alireza Mazlaghani</p>
         <button type="button" onClick={openLogin} className="foy-btn gold">Enter Archive</button>
         <Copyright />
       </footer>
