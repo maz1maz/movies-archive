@@ -6423,6 +6423,51 @@ body.light .folder-back {
   background: rgba(255, 255, 255, 0.2);
 }
 
+/* عکس‌های صحنه که پشت هم ورق می‌خورن */
+.lightbox-gallery { touch-action: pinch-zoom; }
+.lightbox-gallery .lightbox-img {
+  width: min(100%, 1200px, calc(84vh * 16 / 9));
+  height: auto;
+  max-width: none;
+  animation: fadeIn 0.18s ease;
+}
+.lightbox-nav {
+  position: fixed;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin-top: -24px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(10, 11, 15, 0.6);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.lightbox-nav:hover { background: rgba(60, 62, 70, 0.8); }
+.lightbox-prev { left: 18px; }
+.lightbox-prev svg { transform: scaleX(-1); }
+.lightbox-next { right: 18px; }
+.lightbox-count {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  direction: ltr;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+/* گوشی: فلش‌ها پایین دو طرف شماره، تا روی عکس نیفتن */
+@media (max-width: 700px) and (orientation: portrait) {
+  .lightbox-gallery { padding: 0 8px; }
+  .lightbox-nav { top: auto; bottom: 28px; margin: 0; }
+  .lightbox-prev { left: calc(50% - 108px); }
+  .lightbox-next { right: calc(50% - 108px); }
+  .lightbox-count { bottom: 43px; }
+}
+
 /* پوستر/عکس‌های قابل‌کلیک برای باز کردن لایت‌باکس */
 .cine-poster-box.clickable-poster,
 .person-avatar-circle.clickable-avatar {
