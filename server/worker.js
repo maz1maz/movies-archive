@@ -1,3 +1,4 @@
+import { servePart } from './lib/parts.js'
 import { directorReference } from './lib/directorReference.js'
 import { trashFilm, restoreTrashedFilm, readAudit } from './lib/filmTrash.js'
 import { imdbYear } from './lib/imdbYear.js'
@@ -112,8 +113,11 @@ export async function serveAsset(request, env) {
   return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })
 }
 
-export default {
+const site = {
   async fetch(request, env, ctx) {
+    if (new URL(request.url).pathname === '/api/part') {
+      return servePart(request, (inner) => /^\/(api|assets)\//.test(new URL(inner.url).pathname) || !env.ASSETS ? site.fetch(inner, env, ctx) : env.ASSETS.fetch(inner))
+    }
     if (env.ASSETS && new URL(request.url).pathname.startsWith('/assets/')) return serveAsset(request, env)
     // وقتی سقف روزانه‌ی خواندن D1 پر شد (یا D1 جواب نداد)، برای /api/ به‌جای خطا، آخرین بکاپ
     // فیلم‌ها رو برای خواندن نشون می‌دیم (server/lib/staleFallback.js)
@@ -167,6 +171,8 @@ export default {
     return withMetadataCache(() => runScheduled(event, env, ctx))
   },
 }
+
+export default site
 
 async function runScheduled(event, env, ctx) {
     // این تابع با دو زمان‌بندی متفاوت صدا زده می‌شه (به wrangler.jsonc نگاه کن)؛
@@ -466,9 +472,9 @@ async function handleFetch(request, env, ctx, viewer = null) {
     // شمارنده‌ی sliding-window یک‌دقیقه‌ای رو IP، تو یه KV جدا (RATE_LIMIT) نگه‌داری می‌شه.
     if (!currentUser && env.RATE_LIMIT && pathname.startsWith('/api/')) {
       // سطل پوسترها و جست‌وجوی عمومی جداست: همه‌ی مهمان‌های پشت واسط یک IP دارن و
-      // چند جست‌وجو با پوسترهاش نباید ورود بقیه رو ببنده.
+      // چند جست‌وجو با پوسترهاش نباید ورود بقیه رو ببنده. هر پوستر تا ۴ تکه گرفته می‌شه.
       const [bucket, GUEST_LIMIT_PER_MINUTE] =
-        pathname === '/api/image-proxy' ? ['img:', 600] : pathname === '/api/public/search' ? ['search:', 60] : ['', 60]
+        pathname === '/api/image-proxy' ? ['img:', 2400] : pathname === '/api/public/search' ? ['search:', 60] : ['', 60]
       const ip = request.headers.get('CF-Connecting-IP') || 'unknown'
       const minuteBucket = Math.floor(Date.now() / 60000)
       const rlKey = `rl:${bucket}${ip}:${minuteBucket}`

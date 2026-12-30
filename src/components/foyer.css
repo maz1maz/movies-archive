@@ -39,7 +39,7 @@
 .foyer #explore>h2{margin-bottom:22px}
 .foyer .landing-search{max-width:560px;min-height:54px;margin:0 0 18px;border-radius:6px;border-color:#dfb675;background:#0a0908e0;color:var(--cream);font-size:16px;text-align:left;scroll-margin-top:18px}
 .foy-copy p{margin-bottom:26px}
-.foy-results:not(:empty){padding:4px var(--pad) 10px;min-height:45vh;border-top:1px solid var(--edge)}
+.foy-results:not(:empty){display:grid;align-content:center;padding:28px var(--pad);min-height:45vh;border-top:1px solid var(--edge)}
 .foy-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 .foy-grid button{aspect-ratio:2/1;display:flex;align-items:end;padding:20px;text-align:left;font:clamp(25px,2.35vw,48px)/1 var(--font-display)}
 .foy-grid button:before{background:linear-gradient(transparent 30%,#070504f5)}
@@ -102,3 +102,6 @@
 .foy-footer .copyright{margin-top:56px;padding-top:28px;border-top:1px solid var(--edge);color:#b9ad9a}
 .foy-footer .copyright strong{color:var(--brass)}
 .foy-footer .copyright small{color:inherit;font-size:12px;letter-spacing:0;text-transform:none}
+.foy-results .landing-results,.foy-results .landing-results p:last-child{margin:0}
+.foy-results .landing-results:has(.landing-results-grid) [role=status]:not(:empty){margin-bottom:12px}
+.foyer .landing-result small{display:block;margin-top:2px;color:#dfb675;font-size:12px;letter-spacing:0;text-transform:none;white-space:nowrap}
