@@ -2714,7 +2714,7 @@ async function handleFetch(request, env, ctx) {
         const cacheKey = `pcredits:${name.toLowerCase()}`
         const cached = await db.prepare('SELECT data, fetchedAt FROM cinema_news_cache WHERE key = ?').bind(cacheKey).first()
         if (cached && Date.now() - Date.parse(cached.fetchedAt.replace(' ', 'T') + 'Z') < 30 * 86400000) {
-          return json({ credits: JSON.parse(cached.data) }, 200, { ...corsHeaders, 'Cache-Control': 'public, max-age=3600' })
+          return json({ credits: JSON.parse(cached.data) }, 200, { ...corsHeaders, 'Cache-Control': 'private, max-age=3600' })
         }
         if (!env.TMDB_API_KEY) return json({ credits: [] }, 200, corsHeaders)
         const sr = await tmdbFetch(`https://api.themoviedb.org/3/search/person?api_key=${env.TMDB_API_KEY}&query=${encodeURIComponent(name)}`, env)
@@ -2859,7 +2859,8 @@ async function handleFetch(request, env, ctx) {
           try { tags = JSON.parse(r.data) } catch {}
           for (const t of tags) (byTag[t] ||= []).push(r.key.slice(5))
         }
-        return json({ tags: byTag }, 200, { ...corsHeaders, 'Cache-Control': 'public, max-age=600' })
+        // private: فقط مرورگر خودِ کاربر کش کند، نه واسط‌های بین راه (مثل Netlify)
+        return json({ tags: byTag }, 200, { ...corsHeaders, 'Cache-Control': 'private, max-age=600' })
       }
 
       // ---- GET /api/films/:id/stills — عکس‌های صحنه از TMDB (کش ۹۰ روزه) ----
