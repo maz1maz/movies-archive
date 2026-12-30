@@ -4,6 +4,7 @@ import DashboardOverview from './DashboardOverview.jsx'
 import FilterMenu from './FilterMenu.jsx'
 import { proxyImg } from '../utils/proxyImg.js'
 import { IconBarChart, IconTrophy, IconMasks, IconSun, IconMoon, IconSave, IconDice, IconClapper, IconBookshelf, IconLayers, IconHandshake, IconSparkles, IconCheck, IconDocument, IconUser, IconGlobe, IconStar, IconGear, IconDisc, IconSearch, IconCart } from './icons.jsx'
+import SureImage from './SureImage.jsx'
 
 // Lazy: می‌کشه d3-geo/topojson-client/world-atlas/i18n-iso-countries رو تو
 // باندل که فقط برای رسم نقشه‌ی کشورها لازمن — کدسپلیت می‌کنیم تا این حجم
@@ -184,7 +185,7 @@ function InsightsHub({ tabs, sections, films = [], tabInfo, onOpen }) {
       <button key={k} type="button" className="discover-hub-card" onClick={() => onOpen(k)}>
         <span className="discover-hub-posters">
           {HUB_BANNERS[k] ? (
-            <img className="hub-banner" src={`/insights-banners/${HUB_BANNERS[k]}.webp`} alt="" width="1536" height="324" loading="eager" decoding="async" />
+            <SureImage className="hub-banner" src={`/insights-banners/${HUB_BANNERS[k]}.webp`} alt="" width="1536" height="324" loading="lazy" />
           ) : ICON_ONLY.has(k) ? [0, 1, 2].map((i) => (
             <i key={i} className={`hub-icon-tile hub-icon-tile-${i}`} aria-hidden="true"><Icon width={i === 1 ? 54 : 34} height={i === 1 ? 54 : 34} /></i>
           )) : [0, 1, 2].map((i) => (covers[k] || [])[i]

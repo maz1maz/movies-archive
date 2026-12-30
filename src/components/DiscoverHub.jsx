@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { proxyImg } from '../utils/proxyImg.js'
 import ThemeToggle from './ThemeToggle.jsx'
+import SureImage from './SureImage.jsx'
 
 // صفحه‌ی «Discover Cinema»: کارت‌های تصویری (پوستر) به‌جای ردیف تب
 const CARDS = [
@@ -80,7 +81,7 @@ export default function DiscoverHub({ films = [], onBack, onOpen }) {
               <span className="discover-hub-posters">
                 {/* همیشه ۳ جای پوستر؛ تا بارگذاری، placeholder متحرک نشان داده می‌شود و عکس‌ها فوری (eager) لود می‌شوند */}
                 {BANNERS[c.key] ? (
-                  <img className="hub-banner" src={`/discover-banners/${BANNERS[c.key]}.webp`} alt="" width="1536" height="324" loading="eager" decoding="async" />
+                  <SureImage className="hub-banner" src={`/discover-banners/${BANNERS[c.key]}.webp`} alt="" width="1536" height="324" loading="lazy" />
                 ) : [0, 1, 2].map((i) => {
                   const p = (covers[c.key] || [])[i]
                   return p

@@ -37,5 +37,11 @@ test('اگر وسط عکس گیر کند یا بی‌خطا بریده شود، 
 test('اگر هیچ تلاشی کامل نشد خطا می‌دهد', async (t) => {
   const calls = await withFetch(t, () => new Response('', { status: 502 }))
   await assert.rejects(wholeImage('/a.webp', { stallMs: 20 }).result)
-  assert.equal(calls.length, 3)
+  assert.equal(calls.length, 5)
+})
+
+test('اگر همه‌ی تلاش‌ها گیر کنند تا ابد منتظر نمی‌ماند', async (t) => {
+  const calls = await withFetch(t, () => reply((c) => c.enqueue(webp(100).subarray(0, 40))))
+  await assert.rejects(wholeImage('/a.webp', { stallMs: 10 }).result, /stalled/)
+  assert.equal(calls.length, 5)
 })

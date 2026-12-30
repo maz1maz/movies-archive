@@ -13094,3 +13094,7 @@ body.light .letterboxd-tag-val { color: #04702f; }
   .tv .folder-admin-gear.folder-theme-toggle { left: 62px; }
   .tv .modal-cine { width: 94vw; max-width: 94vw; max-height: 96vh; }
 }
+
+/* SureImage: عکس تا کامل نرسیده دیده نمی‌شه */
+img.sure-image { opacity: 0; transition: opacity 0.5s, transform 0.5s; }
+img.sure-image[data-shown='true'] { opacity: 1; }
