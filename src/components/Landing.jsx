@@ -7,6 +7,7 @@ import { IconSearch } from './icons.jsx'
 import LandingShowcase from './LandingShowcase.jsx'
 import LandingSearch from './LandingSearch.jsx'
 import LandingNews from './LandingNews.jsx'
+import SureImage from './SureImage.jsx'
 import WEEKLY_FILMS from '../data/weekly.json'
 import './foyer.css'
 
@@ -21,6 +22,9 @@ const FEATURED = [
 const FIRST_WEEK = Date.UTC(2026, 11, 28)
 const WEEK_MS = 7 * 86400000
 const wrap = (i) => ((i % FEATURED.length) + FEATURED.length) % FEATURED.length
+
+// گوشی: عکس ایستاده
+const HERO = window.matchMedia('(max-width: 700px)').matches ? '/foyer/screen.webp' : '/foyer/library.webp'
 
 const TOURS = [
   { title: 'Discover Cinema', art: '/discover-banners/the-year-in-film.webp', text: 'Explore film movements, genres and the craft of filmmaking.' },
@@ -60,6 +64,7 @@ export default function Landing() {
   const [newsOpen, setNewsOpen] = useState(false)
   const [tour, setTour] = useState(null)
   const [search, setSearch] = useState({ title: '', rev: 0 })
+  const [resultsEl, setResultsEl] = useState(null)
   const [week, setWeek] = useState(() => wrap(Math.floor((Date.now() - FIRST_WEEK) / WEEK_MS)))
   const featured = FEATURED[week]
 
@@ -89,10 +94,10 @@ export default function Landing() {
 
   const goSearch = (title = '') => {
     setSearch((s) => ({ title, rev: s.rev + 1 }))
-    requestAnimationFrame(() => {
-      document.getElementById('catalogue')?.scrollIntoView({ block: 'start' })
-      document.querySelector('#catalogue input')?.focus({ preventScroll: true })
-    })
+    // با عنوان: خود کادر جست‌وجو نتیجه‌ها رو تو دید میاره (بدون باز شدن کیبورد گوشی)
+    if (title) return
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    requestAnimationFrame(() => document.querySelector('.foy-copy input')?.focus({ preventScroll: true }))
   }
   const openNews = () => {
     setNewsOpen(true)
@@ -127,13 +132,11 @@ export default function Landing() {
 
       <main>
         <section className="foy-hero">
-          <picture>
-            <source media="(max-width: 700px)" srcSet="/foyer/screen.webp" />
-            <img fetchPriority="high" src="/foyer/library.webp" alt="" />
-          </picture>
+          <SureImage fetchPriority="high" src={HERO} alt="" />
           <div className="foy-copy">
             <h1 className="landing-h1">Cinefilm Archive</h1>
             <p>A lifetime of cinema, in one collection.</p>
+            <LandingSearch key={search.rev} initialQuery={search.title} resultsIn={resultsEl} />
             <div>
               <button type="button" className="foy-btn gold" onClick={openLogin}>Enter Archive</button>
               <a className="foy-btn" href="#featured">
@@ -142,6 +145,8 @@ export default function Landing() {
             </div>
           </div>
         </section>
+
+        <div className="foy-results" ref={setResultsEl} />
 
         <dl className="foy-stats">
           {stats.map(([label, value]) => (
@@ -154,7 +159,7 @@ export default function Landing() {
 
         <section id="featured" aria-label="Featured collection">
           <div className="foy-feature" key={featured.name}>
-            <img src={featured.art} alt="" />
+            <SureImage src={featured.art} alt="" />
             <div aria-live="polite">
               <small>Featured Collection</small>
               <h2>{featured.name}</h2>
@@ -177,13 +182,10 @@ export default function Landing() {
 
         <section id="explore">
           <h2>Explore the Archive</h2>
-          <div id="catalogue">
-            <LandingSearch key={search.rev} initialQuery={search.title} />
-          </div>
           <div className="foy-grid">
             {TOURS.map((t) => (
               <button type="button" key={t.title} onClick={() => setTour(t)} aria-haspopup="dialog">
-                <img loading="lazy" src={t.art} alt="" />
+                <SureImage loading="lazy" src={t.art} alt="" />
                 <span>{t.title}</span>
               </button>
             ))}

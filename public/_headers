@@ -8,3 +8,16 @@
 /login-bg.mp4
   ! Cache-Control
   Cache-Control: public, max-age=604800
+# عکس‌های ثابت: هر بار دوباره پرسیده نشن. اگه عکسی عوض شد اسمش هم عوض بشه
+/foyer/*
+  ! Cache-Control
+  Cache-Control: public, max-age=604800
+/discover-banners/*
+  ! Cache-Control
+  Cache-Control: public, max-age=604800
+/insights-banners/*
+  ! Cache-Control
+  Cache-Control: public, max-age=604800
+/news-banners/*
+  ! Cache-Control
+  Cache-Control: public, max-age=604800
