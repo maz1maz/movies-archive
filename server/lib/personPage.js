@@ -22,13 +22,13 @@ const wiki = async (url) => {
   return data
 }
 
-async function tmdbPerson(env, name) {
+async function tmdbPerson(env, name, extra = 'external_ids') {
   if (!env?.TMDB_API_KEY) return null
   const key = `api_key=${env.TMDB_API_KEY}`
   const found = await getJson(await tmdbFetch(`https://api.themoviedb.org/3/search/person?${key}&query=${encodeURIComponent(name)}`, env))
   const hit = (found.results || []).find((p) => norm(p.name) === norm(name))
   if (!hit) return null
-  return getJson(await tmdbFetch(`https://api.themoviedb.org/3/person/${hit.id}?${key}&append_to_response=external_ids`, env))
+  return getJson(await tmdbFetch(`https://api.themoviedb.org/3/person/${hit.id}?${key}&append_to_response=${extra}`, env))
 }
 
 async function pageByTitle(title) {
@@ -70,6 +70,31 @@ export async function findPerson(env, name) {
     deathDate: person?.deathday || null,
     imdbId,
   }
+}
+
+// پوستر فیلم‌هایی که جایزه بابتشون بوده، از فیلم‌شناسی خود شخص (نه جست‌وجوی اسم، که
+// هم‌نام می‌آورد). poster: null یعنی گشتیم و نبود؛ بدون این فیلد یعنی هنوز نگشتیم.
+export const needsPosters = (awards) => awards.some((a) => a.forWork && a.poster === undefined)
+export async function addAwardPosters(env, name, awards) {
+  if (!env?.TMDB_API_KEY || !needsPosters(awards)) return awards
+  const person = await tmdbPerson(env, name, 'combined_credits')
+  const credits = [...(person?.combined_credits?.cast || []), ...(person?.combined_credits?.crew || [])]
+    .filter((c) => c.poster_path)
+    .map((c) => ({
+      names: [c.title, c.name, c.original_title, c.original_name].map(norm).filter(Boolean),
+      year: Number((c.release_date || c.first_air_date || '').slice(0, 4)) || null,
+      poster: `https://image.tmdb.org/t/p/w300${c.poster_path}`,
+    }))
+  return awards.map((a) => {
+    if (!a.forWork) return a
+    const work = norm(a.forWork)
+    const same = credits.filter((c) => c.names.includes(work))
+    // «Che» در TMDB دو قسمت جداست
+    const pool = same.length ? same : credits.filter((c) => c.names.some((n) => n.startsWith(`${work} part `)))
+    // بین چند فیلم هم‌نام، نزدیک‌ترین به سال جایزه
+    const gap = (c) => (a.year && c.year ? Math.abs(a.year - c.year) : 99)
+    return { ...a, poster: pool.sort((x, y) => gap(x) - gap(y))[0]?.poster || null }
+  })
 }
 
 // «نتیجه‌ای نبود» یک هفته یادداشت می‌شه تا هر بار باز کردن پنجره دوباره نگرده

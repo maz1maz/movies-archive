@@ -521,7 +521,7 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
                               const physical = g.copies.find((f) => f.mediaType !== 'digital')
                               const digital = g.copies.find((f) => f.mediaType === 'digital')
                               const own = physical || digital
-                              const poster = own?.poster || directorExtras.recommendations?.find((r) => normTitle(r.title) === g.key)?.poster
+                              const poster = own?.poster || g.awards.find((a) => a.poster)?.poster || directorExtras.recommendations?.find((r) => normTitle(r.title) === g.key)?.poster
                               const art = poster ? <img src={proxyImg(poster)} alt="" loading="lazy" /> : <IconTrophy width={24} height={24} />
                               return (
                                 <li key={g.key || 'other'} className="person-award-group">

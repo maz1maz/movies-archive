@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findPerson, isBadBio } from '../server/lib/personPage.js'
+import { addAwardPosters, findPerson, isBadBio, needsPosters } from '../server/lib/personPage.js'
 
 const reply = (data, ok = true) => new Response(JSON.stringify(data), { status: ok ? 200 : 429 })
 function fake(t, routes) {
@@ -38,4 +38,23 @@ test('ابهام‌زدایی و هم‌نام غیرسینمایی قبول ن�
 test('قطعی سرویس خطا می‌دهد تا نتیجه‌ی خالی ذخیره نشود', async (t) => {
   fake(t, [['search/person', { results: [] }], ['titles=', 429]])
   await assert.rejects(findPerson(env, 'A B'))
+})
+
+test('پوستر جایزه از فیلم‌شناسی خود شخص می‌آید', async (t) => {
+  fake(t, [
+    ['search/person', { results: [{ id: 7, name: 'A B' }] }],
+    ['person/7', { combined_credits: {
+      cast: [{ title: 'Che: Part One', release_date: '2008-09-05', poster_path: '/che.jpg' }],
+      crew: [
+        { title: 'Birth', release_date: '1980-01-01', poster_path: '/old.jpg' },
+        { title: 'Birth', release_date: '2004-01-01', poster_path: '/new.jpg' },
+        { title: 'No Art', release_date: '2004-01-01', poster_path: null },
+      ],
+    } }],
+  ])
+  const list = [{ forWork: 'Birth', year: 2005 }, { forWork: 'Che', year: 2008 }, { forWork: 'No Art', year: 2004 }, { forWork: null, year: 2001 }]
+  assert.ok(needsPosters(list))
+  const done = await addAwardPosters(env, 'A B', list)
+  assert.deepEqual(done.map((a) => a.poster?.split('/').pop() ?? a.poster), ['new.jpg', 'che.jpg', null, undefined])
+  assert.ok(!needsPosters(done))
 })
