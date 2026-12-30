@@ -1,7 +1,7 @@
 import { leaveSpin } from './tvNav.js'
 
 // لایه‌ی بازِ رویی (پنجره، منو، فهرست کشویی). دکمه‌ی Back و کنترل تلویزیون هر دو از همین استفاده می‌کنن.
-const LAYERS = '.modal-overlay, .lightbox-overlay, .filter-menu-pop, .header-menu-panel.open, .az-popover.open, .controls-filters.open'
+const LAYERS = 'dialog[open], .modal-overlay, .lightbox-overlay, .filter-menu-pop, .header-menu-panel.open, .az-popover.open, .controls-filters.open'
 
 const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'
 
@@ -16,6 +16,10 @@ export function topLayer() {
 // اگه چیزی برای بستن بود true
 export function closeTopLayer() {
   const layer = topLayer()
+  if (layer?.matches('dialog')) {
+    layer.close()
+    return true
+  }
   if (layer) {
     const closer = layer.matches('.header-menu-panel, .az-popover')
       ? document.querySelector('.menu-backdrop')

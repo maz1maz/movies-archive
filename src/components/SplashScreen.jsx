@@ -17,7 +17,14 @@ export default function SplashScreen() {
     if (phase !== 'checking' || authLoading) return
     // اپ اندروید: ویدیوی سنگین رو رد کن (تلویزیون ضعیف)
     const inApp = typeof navigator !== 'undefined' && /CinefilmArchiveApp/.test(navigator.userAgent)
-    setPhase(isGuest && !inApp ? 'video' : 'hold')
+    if (!isGuest || inApp) return setPhase('hold')
+    // گوشی و «حرکت کمتر»: بدون ویدیو. بقیه فقط بار اول
+    if (window.matchMedia('(max-width: 700px), (prefers-reduced-motion: reduce)').matches) return setPhase('gone')
+    try {
+      if (localStorage.getItem('cinefilm-intro')) return setPhase('gone')
+      localStorage.setItem('cinefilm-intro', 'seen')
+    } catch {}
+    setPhase('video')
   }, [phase, authLoading, isGuest])
 
   useEffect(() => {
@@ -50,7 +57,8 @@ export default function SplashScreen() {
 
   if (phase === 'video') {
     return (
-      <div className="splash-screen" aria-hidden="true" onClick={() => setPhase('gone')} style={{ cursor: 'pointer' }}>
+      <div className="splash-screen" onClick={() => setPhase('gone')} style={{ cursor: 'pointer' }}>
+        <button type="button" className="foy-btn" style={{ position: 'absolute', bottom: 24, right: 24, zIndex: 2 }}>Skip intro</button>
         <video
           autoPlay
           preload="auto"
@@ -58,7 +66,7 @@ export default function SplashScreen() {
           playsInline
           onEnded={() => setPhase('gone')}
           onError={() => setPhase('gone')}
-          style={{ width: '100%', height: '100%' }}
+          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
           className="splash-video"
         >
           <source src="/login-bg.mp4" type="video/mp4" />

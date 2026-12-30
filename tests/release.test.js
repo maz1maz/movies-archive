@@ -99,14 +99,25 @@ test('ثبت تغییرات در SQLite و اعتبار بکاپ چندبخشی'
   assert.ok(!('_rid' in restored.films[0]))
 })
 
-test('پیش‌نمایش عمومی فقط شش فیلم آینده را می‌خواند', async () => {
+test('پیش‌نمایش عمومی فقط شش فیلم آینده و نام متولدین امروز را می‌خواند', async () => {
   const queries = []
   const DB = { prepare: sql => ({ bind: key => ({ first: () => {
     queries.push(key)
-    return { fetchedAt: new Date().toISOString(), data: JSON.stringify({ movies: Array(12).fill({ title: 'show' }), series: [1] }) }
+    const data = key === 'born_today' ? [{ name: 'Someone', photo: 'x', age: 50 }] : { movies: Array(12).fill({ title: 'show' }), series: [1] }
+    return { fetchedAt: new Date().toISOString(), data: JSON.stringify(data) }
   } }) }) }
   const res = await worker.fetch(new Request('https://example.test/api/cinema-news?preview=1'), { DB, TMDB_API_KEY: 'test' }, { waitUntil: () => {} })
   assert.equal(res.status, 200)
-  assert.deepEqual(queries, ['general_upcoming'])
-  assert.deepEqual(await res.json(), { generalUpcoming: { movies: Array(6).fill({ title: 'show' }) } })
+  assert.deepEqual(queries.sort(), ['born_today', 'general_upcoming'])
+  assert.deepEqual(await res.json(), { generalUpcoming: { movies: Array(6).fill({ title: 'show' }) }, bornTodayGeneral: [{ name: 'Someone' }] })
+})
+
+test('پیش‌نمایش عمومی منتظر فهرست کند متولدین نمی‌ماند', async () => {
+  const DB = { prepare: sql => ({ bind: key => ({ first: () =>
+    key === 'born_today' ? new Promise(() => {}) : { fetchedAt: new Date().toISOString(), data: JSON.stringify({ movies: [{ title: 'show' }] }) }
+  }) }) }
+  const started = Date.now()
+  const res = await worker.fetch(new Request('https://example.test/api/cinema-news?preview=1'), { DB, TMDB_API_KEY: 'test' }, { waitUntil: () => {} })
+  assert.deepEqual((await res.json()).bornTodayGeneral, [])
+  assert.ok(Date.now() - started < 4000)
 })

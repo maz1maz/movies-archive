@@ -390,11 +390,7 @@ export default function LandingShowcase() {
     <section className="showcase" id="showcase">
       <div className="landing-section-head">
         <span className="landing-eyebrow landing-eyebrow-static">Archive tour</span>
-        <h2>
-          Your archive,
-          <br />
-          <span className="landing-gold-text landing-serif-italic">the way it deserves to look.</span>
-        </h2>
+        <h2>Inside the archive</h2>
       </div>
 
       <div className="showcase-tabs" role="tablist" aria-label="Archive views">

@@ -3384,11 +3384,17 @@ async function handleFetch(request, env, ctx, viewer = null) {
       }
 
       if (method === 'GET' && pathname === '/api/cinema-news') {
-        // لندینگ فقط شش فیلم لازم دارد؛ منتظر ترجمه و تقویم جشنواره‌ها نمی‌مانیم.
+        // لندینگ فقط شش فیلم و نام متولدین امروز را لازم دارد؛ منتظر ترجمه و تقویم جشنواره‌ها نمی‌مانیم.
         if (url.searchParams.get('preview') === '1') {
-          const upcoming = await fetchGeneralUpcoming(db, env)
+          // متولدین روزی یک بار از ویکی‌دیتا میان و کنده؛ اگه تو کش نبود صفحه بیشتر از ۲ ثانیه معطل نمی‌شه
+          const bornReady = fetchBornTodayGeneral(db).catch(() => [])
+          ctx?.waitUntil?.(bornReady)
+          const [upcoming, born] = await Promise.all([
+            fetchGeneralUpcoming(db, env),
+            Promise.race([bornReady, new Promise((done) => setTimeout(done, 2000, []))]),
+          ])
           const movies = Array.isArray(upcoming?.movies) ? upcoming.movies.slice(0, 6) : []
-          return json({ generalUpcoming: { movies } }, 200, corsHeaders)
+          return json({ generalUpcoming: { movies }, bornTodayGeneral: (Array.isArray(born) ? born : []).slice(0, 12).map((p) => ({ name: p.name })) }, 200, corsHeaders)
         }
         try {
           // مهمون‌ها (لندینگ پیش از لاگین) فقط بخش‌های عمومی (TMDB/RSS) رو
