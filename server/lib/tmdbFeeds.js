@@ -2,6 +2,74 @@ import { fetchTvMazePersonUpcoming } from '../tvmaze.js'
 import { isCacheFresh } from './cache.js'
 
 
+// فیلم‌های هر نفر در آرشیو، با کش روزانه. قبلاً برای هر نفر یه LIKE جدا کل
+// جدول films رو می‌خوند (۵۵۵ بار در یک روز = ۸ میلیون ردیف D1). حالا همه‌ی
+// اسم‌های جدید با هم در یک اسکن چک می‌شن و جواب تا پایان روز (UTC) کش می‌مونه.
+// اسمی که تو آرشیو نیست هم با null کش می‌شه تا دوباره دنبالش نگردیم.
+const PEOPLE_FILMS_KEY = 'birthday_people'
+const PEOPLE_PER_SCAN = 25 // زنجیره‌ی OR باید زیر سقف عمق عبارت SQLite بمونه
+
+export async function findPeopleInCollection(db, names) {
+  const wanted = [...new Set(names.map((n) => (n || '').toLowerCase()).filter(Boolean))]
+  if (!wanted.length) return {}
+  const day = new Date().toISOString().slice(0, 10)
+
+  let people = {}
+  try {
+    const cached = await db.prepare('SELECT data FROM cinema_news_cache WHERE key = ?').bind(PEOPLE_FILMS_KEY).first()
+    const parsed = JSON.parse(cached?.data || '{}')
+    if (parsed.day === day && parsed.people) people = parsed.people
+  } catch {}
+
+  const missing = wanted.filter((n) => !Object.hasOwn(people, n))
+  if (!missing.length) return people
+
+  for (let i = 0; i < missing.length; i += PEOPLE_PER_SCAN) {
+    const chunk = missing.slice(i, i + PEOPLE_PER_SCAN)
+    const where = chunk
+      .map((_, k) => `INSTR(LOWER(director), ?${k + 1}) > 0 OR INSTR(LOWER("cast"), ?${k + 1}) > 0`)
+      .join(' OR ')
+    const res = await db.prepare(`SELECT title, director, "cast" FROM films WHERE ${where}`).bind(...chunk).all()
+    const rows = (res.results || []).map((f) => ({
+      ...f,
+      directorLower: (f.director || '').toLowerCase(),
+      castLower: (f.cast || '').toLowerCase(),
+    }))
+    for (const name of chunk) {
+      const hits = rows.filter((f) => f.directorLower.includes(name) || f.castLower.includes(name)).slice(0, 6)
+      people[name] = hits.length ? { name: displayNameFrom(hits, name), films: hits.map((f) => f.title).slice(0, 3) } : null
+    }
+  }
+
+  // خطای نوشتن کش نباید خودِ جواب رو از بین ببره
+  try {
+    await db
+      .prepare("INSERT OR REPLACE INTO cinema_news_cache (key, data, fetchedAt) VALUES (?, ?, datetime('now'))")
+      .bind(PEOPLE_FILMS_KEY, JSON.stringify({ day, people }))
+      .run()
+  } catch {}
+  return people
+}
+
+// اسم با حروف درست (people_photos.name همیشه lowercase ذخیره می‌شه)
+function displayNameFrom(rows, nameLower) {
+  for (const f of rows) {
+    if (f.directorLower.includes(nameLower)) {
+      const match = f.director.split(',').map((s) => s.trim()).find((s) => s.toLowerCase() === nameLower)
+      return match || f.director
+    }
+    try {
+      const cast = JSON.parse(f.cast || '[]')
+      const match = Array.isArray(cast)
+        ? cast.find((c) => ((typeof c === 'object' ? c.name : c) || '').toLowerCase() === nameLower)
+        : null
+      if (match) return typeof match === 'object' ? match.name : match
+    } catch {}
+  }
+  return nameLower
+}
+
+
 // افرادی از people_photos (کش تولد/عکس که PersonModal پرش می‌کنه) که تولدشون
 // امروزه، فیلتر شده به اونایی که واقعاً توی آرشیو (کارگردان یا بازیگر) نقشی
 // دارن. چون people_photos فقط با باز کردن PersonModal پر می‌شه، این لیست
@@ -16,50 +84,55 @@ export async function fetchTodaysBirthdays(db) {
       )
       .all()
     const people = peopleRes.results || []
-    if (!people.length) return []
-
+    const found = await findPeopleInCollection(db, people.map((p) => p.name))
     const out = []
     for (const p of people) {
-      const nameLower = p.name.toLowerCase()
-      const like = `%${nameLower}%`
-      const filmsRes = await db
-        .prepare('SELECT title, director, "cast" FROM films WHERE LOWER(director) LIKE ? OR LOWER("cast") LIKE ? LIMIT 6')
-        .bind(like, like)
-        .all()
-      const rows = filmsRes.results || []
-      if (!rows.length) continue // فقط اهالی خودِ کالکشن، نه هر کسی که تصادفاً کش شده
-
-      // اسم با حروف درست (people_photos.name همیشه lowercase ذخیره می‌شه)
-      let displayName = p.name
-      for (const f of rows) {
-        if (f.director && f.director.toLowerCase().includes(nameLower)) {
-          const match = f.director.split(',').map((s) => s.trim()).find((s) => s.toLowerCase() === nameLower)
-          displayName = match || f.director
-          break
-        }
-        try {
-          const cast = JSON.parse(f.cast || '[]')
-          const match = Array.isArray(cast)
-            ? cast.find((c) => ((typeof c === 'object' ? c.name : c) || '').toLowerCase() === nameLower)
-            : null
-          if (match) {
-            displayName = typeof match === 'object' ? match.name : match
-            break
-          }
-        } catch {}
-      }
-
-      out.push({
-        name: displayName,
-        photo: p.photo,
-        age: ageFromBirthDate(p.birthDate),
-        films: rows.map((f) => f.title).slice(0, 3),
-      })
+      const hit = found[p.name.toLowerCase()]
+      if (!hit) continue // فقط اهالی خودِ کالکشن، نه هر کسی که تصادفاً کش شده
+      out.push({ name: hit.name, photo: p.photo, age: ageFromBirthDate(p.birthDate), films: hit.films })
     }
     return out
   } catch {
     return []
   }
+}
+
+
+// چهار نفر پرتکرار آرشیو. شمارششون کل جدول films رو می‌خونه، پس روزی یک‌بار.
+async function fetchTopPeople(db) {
+  const cached = await db.prepare('SELECT data, fetchedAt FROM cinema_news_cache WHERE key = ?').bind('top_people').first()
+  if (isCacheFresh(cached?.fetchedAt, cached?.data, 24 * 60 * 60 * 1000)) return JSON.parse(cached.data)
+
+  const filmsRes = await db.prepare('SELECT director, "cast" FROM films').all()
+  const films = filmsRes.results || []
+  const counts = new Map()
+  for (const f of films) {
+    if (f.director) {
+      for (const d of f.director.split(',').map((s) => s.trim()).filter(Boolean)) {
+        counts.set(d, (counts.get(d) || 0) + 1)
+      }
+    }
+    try {
+      const cast = JSON.parse(f.cast || '[]')
+      if (Array.isArray(cast)) {
+        for (const c of cast) {
+          const name = typeof c === 'object' ? c.name : c
+          if (name) counts.set(name, (counts.get(name) || 0) + 1)
+        }
+      }
+    } catch {}
+  }
+  const top = Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([name]) => name)
+  try {
+    await db
+      .prepare("INSERT OR REPLACE INTO cinema_news_cache (key, data, fetchedAt) VALUES (?, ?, datetime('now'))")
+      .bind('top_people', JSON.stringify(top))
+      .run()
+  } catch {}
+  return top
 }
 
 
@@ -69,29 +142,7 @@ export async function fetchTodaysBirthdays(db) {
 export async function fetchUpcomingFromCollection(db, env) {
   if (!env.TMDB_API_KEY) return []
   try {
-    const filmsRes = await db.prepare('SELECT director, "cast" FROM films').all()
-    const films = filmsRes.results || []
-    const counts = new Map()
-    for (const f of films) {
-      if (f.director) {
-        for (const d of f.director.split(',').map((s) => s.trim()).filter(Boolean)) {
-          counts.set(d, (counts.get(d) || 0) + 1)
-        }
-      }
-      try {
-        const cast = JSON.parse(f.cast || '[]')
-        if (Array.isArray(cast)) {
-          for (const c of cast) {
-            const name = typeof c === 'object' ? c.name : c
-            if (name) counts.set(name, (counts.get(name) || 0) + 1)
-          }
-        }
-      } catch {}
-    }
-    const topPeople = Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4)
-      .map(([name]) => name)
+    const topPeople = await fetchTopPeople(db)
 
     const results = []
     for (const name of topPeople) {

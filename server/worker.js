@@ -16,7 +16,7 @@ import { revokeAndUpdate, hashPassword, verifyPassword, getSessionUser, createSe
 import { notifyServerError, runDailyBackup, gunzipToText, gzipText, fullExportGzipStream, fullExportGzipBytes, uploadBackupToDrive } from './lib/backup.js'
 import { resolveLetterboxdPersonUrl, syncLetterboxdUserToReviews, parseLetterboxdRss, parseLetterboxdBasic, titleToLetterboxdSlug, fetchLetterboxdRating } from './lib/letterboxd.js'
 import { fetchCinemaHeadlines, fetchCinemaHeadlinesFa } from './lib/cinemaNews.js'
-import { fetchTodaysBirthdays, fetchUpcomingFromCollection, fetchTrendingTrailers, fetchGeneralUpcoming, fetchTrendingAndBoxOffice, fetchTrendingPeople, fetchBornTodayGeneral, fetchFestivalCalendar, ageFromBirthDate } from './lib/tmdbFeeds.js'
+import { fetchTodaysBirthdays, findPeopleInCollection, fetchUpcomingFromCollection, fetchTrendingTrailers, fetchGeneralUpcoming, fetchTrendingAndBoxOffice, fetchTrendingPeople, fetchBornTodayGeneral, fetchFestivalCalendar, ageFromBirthDate } from './lib/tmdbFeeds.js'
 import { rememberSession, forgetSession, looksLikeD1Failure, staleResponse } from './lib/staleFallback.js'
 import { fetchWikidataFacts, resolveWikidataLabels, emptyPersonInfo } from './lib/wikidata.js'
 import { tmdbRequest, findVerifiedImdbId, findImdbIdAndDirectorByExactTitle, findTmdbYear, applyTmdbExtras, fetchTmdbExtras, fetchDirectorAwards, fetchDirectorRecommendations } from './lib/tmdbEnrich.js'
@@ -3351,28 +3351,24 @@ async function handleFetch(request, env, ctx) {
           // تو آرشیو نیستن، نه فقط تو کشِ عکس.
           const collectionNames = new Set(birthdays.map((b) => b.name.toLowerCase()))
           const bornTodayGeneral = []
+          // مهمون‌ها به films خودِ کاربر دسترسی ندارن، پس این چک اصلاً براشون
+          // اجرا نمی‌شه — همه‌ی bornTodayGeneralRaw همون‌طوری برمی‌گرده.
+          let inCollection = {}
+          if (currentUser) {
+            try {
+              inCollection = await findPeopleInCollection(db, bornTodayGeneralRaw.map((p) => p.name))
+            } catch {}
+          }
           for (const p of bornTodayGeneralRaw) {
             const nameLower = p.name.toLowerCase()
             if (collectionNames.has(nameLower)) continue
-            let inCollection = false
-            // مهمون‌ها به films خودِ کاربر دسترسی ندارن، پس این چک اصلاً براشون
-            // اجرا نمی‌شه — همه‌ی bornTodayGeneralRaw همون‌طوری برمی‌گرده.
-            if (currentUser) {
-              try {
-                const like = `%${nameLower}%`
-                const filmsRes = await db
-                  .prepare('SELECT title FROM films WHERE LOWER(director) LIKE ? OR LOWER("cast") LIKE ? LIMIT 3')
-                  .bind(like, like)
-                  .all()
-                const rows = filmsRes.results || []
-                if (rows.length) {
-                  inCollection = true
-                  birthdays.push({ name: p.name, photo: p.photo || null, age: p.age, films: rows.map((f) => f.title) })
-                  collectionNames.add(nameLower)
-                }
-              } catch {}
+            const hit = inCollection[nameLower]
+            if (hit) {
+              birthdays.push({ name: p.name, photo: p.photo || null, age: p.age, films: hit.films })
+              collectionNames.add(nameLower)
+            } else {
+              bornTodayGeneral.push(p)
             }
-            if (!inCollection) bornTodayGeneral.push(p)
           }
 
           // برای نمایش «آخرین بروزرسانی» بالای بخش اخبار
