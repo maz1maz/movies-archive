@@ -3394,7 +3394,7 @@ body.light .header {
   font-size: 15px;
 }
 .studio-text strong {
-  color: #ffffff;
+  color: var(--text);
 }
 
 .cine-info-badges {
@@ -12962,3 +12962,50 @@ body.light .folder-nav-search-results { background: #ffffff; border-color: var(-
 /* شب/روز در خانه: گوشه‌ی روبه‌روی چرخ‌دنده، تا برای همه (نه فقط مدیر) یک‌جا باشه */
 .folder-theme-toggle { right: auto; left: 6px; }
 .shelf-theme-toggle { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; margin-inline-start: auto; }
+
+/* ---------- پنل‌های فرم در Discover / Insights / Management ----------
+   .row هیچ‌وقت تعریف نشده بود و .oscars-controls فقط روی موبایل فاصله‌ی داخلی داشت؛
+   روی دسکتاپ متن به لبه می‌چسبید و هر کادر به عرض کل صفحه کش می‌اومد */
+.row { display: flex; align-items: center; gap: 10px; }
+.row-wrap { flex-wrap: wrap; }
+.oscars-filters { align-items: flex-end; gap: 14px; }
+.oscars-controls > :first-child { margin-top: 0; }
+@media (min-width: 721px) {
+  .oscars-controls { padding: 18px 20px; }
+  .oscars-filters > .oscars-field { flex: 0 1 280px; }
+  .oscars-filters > .oscars-field-search { flex-basis: 360px; }
+}
+/* بلند شدن و درخشش با ماوس مال کارت فیلمه، نه پنلی که توش فرم پر می‌کنی */
+.dashboard-panel :is(div, section).card:not(.dashboard-poster-card) { transform: none; box-shadow: none; }
+.dashboard-panel :is(div, section).card:not(.dashboard-poster-card)::after { content: none; }
+.dashboard-panel :is(.oscars-controls, section.card) { cursor: default; }
+
+/* دکمه‌ی بستن در ستون flex فشرده و بیضی می‌شد */
+:is(.modal-person, .edit-modal) > .modal-close { flex: none; }
+
+.card[dir='rtl'] { text-align: right; }
+.sphere-loading { position: fixed; inset: 50% 0 auto; z-index: 5; margin: 0; text-align: center; color: #d1d5db; font-size: 14px; pointer-events: none; }
+
+/* Drives همیشه تیره‌ست؛ متغیرهای رنگ هم باید تیره بمونن وگرنه در تم روشن سفید روی سفید می‌شد */
+body.light .drive-browser-glass {
+  --bg: #121316;
+  --surface: #1b1c20;
+  --surface-2: #212227;
+  --surface-3: #262730;
+  --border: #2b2c32;
+  --border-strong: #3a3b42;
+  --text: #ececed;
+  --muted: #8d8f98;
+  color: var(--text);
+}
+body.light .grid-section-heading { text-shadow: none; }
+/* عدد Metacritic و مانند آن روی کارت سفید */
+body.light .ext-score-badge.mc { --brand: #4b5563; --brand-ink: #ffffff; }
+/* گالری: نوار چیدمان روی موبایل و تبلت باریک، دکمه‌ی Back رو می‌پوشوند */
+@media (max-width: 640px) {
+  .sphere-back { top: auto; bottom: 20px; z-index: 42; min-height: 44px; }
+}
+body.light .cine-info-badges-top .imdb-badge-cine :is(.imdb-badge-top, .imdb-score-black, .imdb-denom, .imdb-badge-votes) { color: #7a5c00 !important; }
+body.light .person-imdb-link { color: #7a5c00; }
+body.light .person-letterboxd-link { color: #04702f; }
+body.light .letterboxd-tag-val { color: #04702f; }

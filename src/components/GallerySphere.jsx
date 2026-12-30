@@ -563,8 +563,10 @@ export default function GallerySphere({ films = [], onBack, onOpenFilm }) {
           options={LETTERS.map((l) => ({ value: l, label: l === 'All' ? 'All letters' : l === '#' ? '0–9 / other' : l, count: l === 'All' ? undefined : letterCounts.get(l) || 0 }))}
           onChange={setLetter} />
         <FilterMenu className="sc-menu" label="List" ariaLabel="List" value={list} options={lists} onChange={setList} />
-        <span className="sphere-filter-count">{filtered.length} films</span>
+        <span className="sphere-filter-count">{withPoster.length ? `${filtered.length} films` : 'Loading…'}</span>
       </div>
+      {/* تا آرشیو برسه صفحه سیاه و خالی بود */}
+      {!withPoster.length && <p className="sphere-loading" role="status">Loading the archive…</p>}
     </>
   )
 }
