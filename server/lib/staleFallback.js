@@ -3,6 +3,8 @@
 // نشون می‌دیم: لیست/جست‌وجو/شمارنده/ژانر/دهه/جزئیات فیلم. هر نوشتن با ۵۰۳ رد می‌شه.
 // سشن لاگین هم از کپی KV (sess:<token>) تأیید می‌شه چون جدول sessions تو D1 هم بلاکه.
 
+import { hideFromViewer } from './viewer.js'
+
 const SESSION_TTL = 86400
 
 function cookie(request, name) {
@@ -125,7 +127,7 @@ export async function staleResponse(request, env, corsHeaders, json) {
   const backup = await loadBackup(env).catch(() => null)
   if (!backup) return fail(NOTE)
   const hdr = { ...corsHeaders, 'X-Stale-Data': backup.backedUpAt || '1' }
-  const films = backup.films
+  const films = user.role === 'viewer' ? backup.films.map(hideFromViewer) : backup.films
   const ok = (data, extra = {}) => json(data, 200, { ...hdr, ...extra })
 
   if (pathname === '/api/films') {

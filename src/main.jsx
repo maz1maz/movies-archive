@@ -84,7 +84,7 @@ function RootView() {
     if (!loading) bootMark('auth ready')
   }, [loading])
   if (loading) return null
-  return isGuest ? <Landing /> : <React.Suspense fallback={null}><App key={user?.id} /></React.Suspense>
+  return isGuest ? <Landing /> : <React.Suspense fallback={null}><App key={`${user?.id}:${user?.role}`} /></React.Suspense>
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(

@@ -87,6 +87,7 @@ export default function FilmList({ films, onSelect, onEdit, hasBluray, hasDigita
             </span>
           </div>
 
+          {onEdit && (
           <button
             className="icon-btn"
             title="Edit"
@@ -97,6 +98,7 @@ export default function FilmList({ films, onSelect, onEdit, hasBluray, hasDigita
           >
             <IconEdit width={14} height={14} />
           </button>
+          )}
         </div>
       ))}
     </div>

@@ -29,7 +29,8 @@ export function watchAuth(onAnswer, onFail, { fetcher = (...a) => fetch(...a), w
     try {
       const r = await fetcher('/api/auth/me', { signal: controller.signal })
       const data = r.ok ? await r.json() : null
-      if (!data || !('user' in data)) throw new Error('No answer')
+      // stale = خود پایگاه داده جواب نداده؛ «مهمان» بودنش قطعی نیست
+      if (!data || !('user' in data) || (data.stale && !data.user)) throw new Error('No answer')
       if (!stopped) onAnswer(data.user || null)
     } catch {
       if (stopped) return

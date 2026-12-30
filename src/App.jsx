@@ -461,7 +461,7 @@ export default function App() {
   const archiveRequest = useRef(null)
   const snapshot = useRef(null)
   const store = useRef(null)
-  store.current ||= archiveStore(user?.id)
+  store.current ||= archiveStore(`${user?.id}:${user?.role}`)
 
   // با باز شدن قفسه‌ها فقط تغییرهای تازه گرفته می‌شه. قبلاً همه‌ی بلوری‌ها (چند مگابایت) جدا هم
   // دانلود می‌شد و خودِ قفسه‌ی انتخاب‌شده پشتش گیر می‌کرد.
@@ -756,10 +756,11 @@ export default function App() {
 
   // مهمان‌ها نمی‌تونن ویرایش/امانت/امتیازدهی کنن — به‌جای تلاش ناموفق برای
   // ذخیره (که بک‌اند با 401 رد می‌کنه)، مستقیم مدال ورود باز می‌شه.
-  const guardedEdit = (film) => (isGuest || isViewer ? openLogin() : setEditing(film))
-  const guardedLoan = (film) => (isGuest || isViewer ? openLogin() : setLoanFilm(film))
-  const guardedRate = (film, rating) => (isGuest ? openLogin() : handleSaveFilm(film.id, { myRating: rating }))
-  const guardedSeasonDrive = (film, seasonDrives) => (isGuest || isViewer ? openLogin() : handleSaveFilm(film.id, { seasonDrives }))
+  // حساب «فقط تماشا» این دکمه‌ها رو اصلاً نمی‌بینه
+  const guardedEdit = isViewer ? undefined : (film) => (isGuest ? openLogin() : setEditing(film))
+  const guardedLoan = isViewer ? undefined : (film) => (isGuest ? openLogin() : setLoanFilm(film))
+  const guardedRate = isViewer ? undefined : (film, rating) => (isGuest ? openLogin() : handleSaveFilm(film.id, { myRating: rating }))
+  const guardedSeasonDrive = isViewer ? undefined : (film, seasonDrives) => (isGuest ? openLogin() : handleSaveFilm(film.id, { seasonDrives }))
 
   const handleDeleteFilm = async (film) => {
     try {
