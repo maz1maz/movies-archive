@@ -5,7 +5,7 @@ export default function Copyright() {
   return (
     <div className="copyright">
       <strong>Cinefilm Archive</strong>
-      <span>© {YEAR} @1hamid. All rights reserved.</span>
+      <span>© {YEAR} @1hamid All rights reserved.</span>
       <small>
         Posters, titles and trademarks belong to their respective owners.
         This product uses the TMDB API but is not endorsed or certified by TMDB.
