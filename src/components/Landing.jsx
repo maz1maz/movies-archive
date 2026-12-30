@@ -8,6 +8,7 @@ import LandingShowcase from './LandingShowcase.jsx'
 import LandingSearch from './LandingSearch.jsx'
 import LandingNews from './LandingNews.jsx'
 import SureImage from './SureImage.jsx'
+import Copyright from './Copyright.jsx'
 import WEEKLY_FILMS from '../data/weekly.json'
 import './foyer.css'
 
@@ -226,8 +227,9 @@ export default function Landing() {
       <footer className="foy-footer">
         <small>Behind the collection</small>
         <h2>One ticket, infinite stories.</h2>
-        <p>Curated by Alireza Mazlaghani</p>
+        <p>Collected by Alireza Mazlaghani</p>
         <button type="button" onClick={openLogin} className="foy-btn gold">Enter Archive</button>
+        <Copyright />
       </footer>
     </div>
   )

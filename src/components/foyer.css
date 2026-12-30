@@ -11,8 +11,6 @@
 .foy-hero img,.foy-feature img,.foy-grid img,.foy-strip img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .foy-hero img,.foy-feature img{z-index:-2}
 .foy-hero .sure-blur,.foy-feature .sure-blur{filter:blur(14px);transform:scale(1.05);z-index:-3}
-.foyer .sure-image{opacity:0;transition:opacity .5s,transform .5s}
-.foyer .sure-image[data-shown=true]{opacity:1}
 .foy-hero:before,.foy-feature:before,.foy-grid button:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#050504de,transparent 75%),linear-gradient(transparent 75%,#090908a6);z-index:-1}
 .foyer .landing-h1,.foyer h2:not(.landing-h2){font:400 clamp(66px,7.1vw,136px)/1.03 var(--font-display);letter-spacing:-.018em;margin:0;color:var(--cream)}
 .foy-copy p,.foy-feature p,.foy-footer p{font:italic clamp(25px,2.7vw,55px)/1.22 var(--font-display);color:var(--brass);margin:12px 0 36px}
@@ -91,7 +89,7 @@
 .foyer .showcase{padding-top:68px}
 .foyer .landing-section-head h2,.foyer .foy-today h2{font-size:clamp(36px,4.5vw,72px);margin:12px 0 20px}
 .foyer .showcase-tabs{margin:16px auto 26px}
-.foy-today{padding:54px 20px;background:linear-gradient(#070604ac,#070604df),url('/news-banners/birthdays.webp') center/cover;text-align:center}
+.foy-today{padding:54px 20px;background:linear-gradient(#070604ac,#070604df),url('/news-banners/birthdays.webp') center/cover;background-image:linear-gradient(#070604ac,#070604df),image-set(url('/foyer/light/birthdays.avif') type('image/avif'),url('/news-banners/birthdays.webp') type('image/webp'));text-align:center}
 .foy-today p{color:var(--cream);font:22px/1.6 var(--font-display);margin-bottom:22px}
 .foyer .landing-news-card{min-width:0}
 .foyer .landing-news-poster{height:auto;flex:none}
@@ -101,3 +99,6 @@
 /* نتیجه‌های جست‌وجو اینجا عرض کل صفحه رو دارن؛ سه ستون یعنی پوستر غول‌پیکر */
 .foyer .landing-results-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 @media(max-width:700px){.foyer .landing-results-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.foy-footer .copyright{margin-top:56px;padding-top:28px;border-top:1px solid var(--edge);color:#b9ad9a}
+.foy-footer .copyright strong{color:var(--brass)}
+.foy-footer .copyright small{color:inherit;font-size:12px;letter-spacing:0;text-transform:none}

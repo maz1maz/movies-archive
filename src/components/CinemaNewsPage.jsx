@@ -12,6 +12,7 @@ import {
 import { addToOrderList, lookupDirectorFromTmdbUrl } from '../utils/orderList.js'
 import { proxyImg } from '../utils/proxyImg.js'
 import { imdbUrl } from '../utils/imdbLink.js'
+import SureImage from './SureImage.jsx'
 
 // منوی مرتب: Box Office داخل Trending، Trailers داخل Coming Soon؛ People به دو آیتم جدا (چهره‌ها / تولدها) تقسیم شد
 const TABS = [
@@ -474,7 +475,7 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
                 <button key={t.key} type="button" className="discover-hub-card" onClick={() => setTab(t.key)}>
                   <span className="discover-hub-posters">
                     {NEWS_BANNERS[t.key] ? (
-                      <img className="hub-banner" src={`/news-banners/${NEWS_BANNERS[t.key]}.webp`} alt="" width="1536" height="324" loading="eager" decoding="async" />
+                      <SureImage className="hub-banner" src={`/news-banners/${NEWS_BANNERS[t.key]}.webp`} alt="" width="1536" height="324" loading="lazy" />
                     ) : t.key === 'festivals' ? FESTIVAL_MARKS.map((m) => (
                       <b key={m.name} className="festival-mark" style={{ background: m.bg, color: m.fg }}>
                         <span>{m.name}</span><small>{m.sub}</small>

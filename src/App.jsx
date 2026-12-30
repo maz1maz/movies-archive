@@ -27,6 +27,7 @@ import { useTheme } from './context/ThemeContext.jsx'
 import { parseDriveNumbers, driveSortValue } from './utils/driveDisplay.js'
 import { buildSlotIndex } from './utils/shelfOrder.js'
 import { sectionToMediaItemType, enrichScopeLabel, enrichScopeParams, normNames } from './utils/filmScope.js'
+import Copyright from './components/Copyright.jsx'
 
 // Lazy: pulls in the ogl WebGL library, only needed by the rarely-visited
 // 3D gallery view — code-splitting it keeps it out of everyone else's
@@ -1582,7 +1583,7 @@ export default function App() {
       </main>
 
       <footer className="footer">
-        Cinefilm Archive · © {new Date().getFullYear()} · @1hamid
+        <Copyright />
       </footer>
 
       {selected && (!useSplitView || forceFilmOverlay) && (

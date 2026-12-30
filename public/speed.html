@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="robots" content="noindex">
+<title>Connection test</title>
+<style>body{background:#090908;color:#fff4df;font:16px/1.6 monospace;padding:24px}td,th{text-align:left;padding:4px 18px 4px 0}</style>
+<h1>Connection test</h1>
+<p id="state">Testing… (up to 60 s)</p>
+<table><thead><tr><th>file<th>received<th>time<th>longest pause<th>protocol<th>result</thead><tbody id="rows"></tbody></table>
+<script>
+// هر فایل یکی‌یکی و بدون کش گرفته می‌شه تا معلوم شه دانلود کجا می‌ایسته
+const files = ['/foyer/light/directors.avif', '/foyer/light/library.avif', '/foyer/screen.webp', '/foyer/library.webp']
+const kb = (n) => Math.round(n / 1024) + ' KB'
+async function test(path) {
+  const url = path + '?t=' + Date.now()
+  const begin = performance.now()
+  const stop = new AbortController()
+  const timer = setTimeout(() => stop.abort(), 15000)
+  let got = 0, last = begin, pause = 0, total = 0, result = 'OK'
+  try {
+    const res = await fetch(url, { cache: 'no-store', signal: stop.signal })
+    total = Number(res.headers.get('content-length'))
+    if (!res.ok) throw new Error('HTTP ' + res.status)
+    const reader = res.body.getReader()
+    for (;;) {
+      const { done, value } = await reader.read()
+      const now = performance.now()
+      pause = Math.max(pause, now - last)
+      last = now
+      if (done) break
+      got += value.length
+    }
+    if (total && got < total) result = 'CUT'
+  } catch (e) {
+    pause = Math.max(pause, performance.now() - last)
+    result = stop.signal.aborted ? 'STALLED' : 'FAILED ' + e.message
+  }
+  clearTimeout(timer)
+  const seen = performance.getEntriesByName(new URL(url, location).href)[0]
+  const page = performance.getEntriesByType('navigation')[0]
+  const row = document.createElement('tr')
+  for (const text of [path, kb(got) + ' / ' + kb(total), Math.round(performance.now() - begin) + ' ms', Math.round(pause) + ' ms', seen?.nextHopProtocol || 'page: ' + page?.nextHopProtocol, result]) row.insertCell().textContent = text
+  document.getElementById('rows').append(row)
+}
+(async () => {
+  for (const f of files) await test(f)
+  document.getElementById('state').textContent = 'Done. Send a screenshot of this page.'
+})()
+</script>
+</html>
