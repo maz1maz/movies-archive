@@ -200,6 +200,7 @@ export default function LandingSearch({ resultsIn, initialQuery = '' }) {
                   <Poster film={film} />
                   <b>{film.title}</b>
                   {film.year}
+                  <small>{film.formats?.join(' · ')}</small>
                 </button>
               ))}
             </div>
