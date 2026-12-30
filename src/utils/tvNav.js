@@ -107,6 +107,8 @@ export function startTvNav() {
     const active = document.activeElement
     const current = active !== document.body && (!layer || layer.contains(active)) ? active : null
     let list = items(layer || document).filter((el) => el !== current)
+    // دکمه‌ی بستن بالای پنجره چسبیده؛ «پایین» نباید بعد از اسکرول بپره روش (بالا، راست یا Back هست)
+    if (layer && dir === 'down') list = list.filter((el) => !el.matches('.modal-close'))
     if (!current && !layer) list = list.filter((el) => !el.closest('.header'))
     const W = window.innerWidth
     const H = window.innerHeight
