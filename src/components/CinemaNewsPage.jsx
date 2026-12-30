@@ -444,7 +444,7 @@ export default function CinemaNewsPage({ onBack, onSelectPerson, theme, setTheme
     <div className="dashboard-panel cinema-news-page">
       <div className="container">
         <div className="dashboard-topbar">
-          <button className="btn btn-ghost folder-back" onClick={() => (tab ? setTab(null) : onBack())}>
+          <button className="btn btn-ghost folder-back" data-inner-back={tab ? '' : undefined} onClick={() => (tab ? setTab(null) : onBack())}>
             ← Back
           </button>
           {setTheme && (

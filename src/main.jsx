@@ -7,7 +7,10 @@ import { ThemeProvider } from './context/ThemeContext.jsx'
 import LoginModal from './components/LoginModal.jsx'
 import SplashScreen from './components/SplashScreen.jsx'
 import { reportClientError } from './utils/reportClientError.js'
+import { startTvNav } from './utils/tvNav.js'
 import './styles.css'
+
+startTvNav()
 
 window.addEventListener('error', () => reportClientError('script'))
 window.addEventListener('unhandledrejection', () => reportClientError('promise'))

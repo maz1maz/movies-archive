@@ -23,6 +23,9 @@ class MainActivity : Activity() {
     private lateinit var diag: android.widget.TextView
     private val diagLines = ArrayDeque<String>()
 
+    // نوار عیب‌یابی فقط وقتی واقعاً مشکلی هست دیده می‌شه؛ قبلاً همیشه پایین صفحه رو می‌پوشوند
+    private fun showDiag() = runOnUiThread { if (::diag.isInitialized) diag.visibility = View.VISIBLE }
+
     private fun logDiag(msg: String) {
         runOnUiThread {
             diagLines.addLast(msg.take(160))
@@ -49,6 +52,7 @@ class MainActivity : Activity() {
             setTextColor(0xFFFFFFFF.toInt())
             textSize = 11f
             setPadding(12, 6, 12, 6)
+            visibility = View.GONE
             text = "diag: start | " + android.os.Build.VERSION.RELEASE
         }
         frame.addView(diag, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
@@ -105,6 +109,7 @@ class MainActivity : Activity() {
 
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
                 logDiag("renderer gone: didCrash=${detail.didCrash()}")
+                showDiag()
                 return true
             }
 
@@ -151,6 +156,13 @@ class MainActivity : Activity() {
             }
         }
 
+        // اگه بعد از ۲۰ ثانیه هنوز چیزی ساخته نشده، نوار عیب‌یابی علت رو نشون بده
+        web.postDelayed({
+            if (!isDestroyed) web.evaluateJavascript("(document.getElementById('root')||{innerHTML:''}).innerHTML.length") { r ->
+                if ((r?.toIntOrNull() ?: 0) < 50) showDiag()
+            }
+        }, 20000)
+
         // فول‌اسکرین بدون نوار آدرس؛ فوکوس D-pad روی دکمه‌های صفحه کار می‌کنه
         web.isFocusable = true
         web.isFocusableInTouchMode = true
@@ -166,6 +178,7 @@ class MainActivity : Activity() {
     }
 
     private fun showError(reason: String) {
+        showDiag()
         val html = """<html><body style="background:#0e0e10;color:#eee;font-family:sans-serif;
             display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;margin:0">
             <h2 style="color:#d4af37">اتصال به آرشیو برقرار نشد</h2>
