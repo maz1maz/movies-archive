@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useOverlayClose } from '../hooks/useOverlayClose.js'
 import { proxyImg } from '../utils/proxyImg.js'
-import { IconClose, IconSearch, IconStar } from './icons.jsx'
+import { IconClose, IconSearch } from './icons.jsx'
 
 const MIN_CHARS = 3
 
@@ -30,23 +30,85 @@ function FilmCard({ film, onClose }) {
       before?.focus?.()
     }
   }, [])
-  const facts = [film.year, film.itemType === 'series' ? 'Series' : null, film.runtime ? `${film.runtime} min` : null, film.formats.join(' + ')]
+  const hours = film.runtime >= 60 ? `${Math.floor(film.runtime / 60)}h ` : ''
+  const facts = [
+    film.year,
+    film.itemType === 'series' ? 'Series' : null,
+    film.genre.join(', '),
+    film.runtime ? `${hours}${film.runtime % 60 ? `${film.runtime % 60}m` : ''}`.trim() : null,
+  ]
+  const same = (t) => t.trim().toLowerCase() === film.title.trim().toLowerCase()
+  const scores = [
+    film.rating > 0 && ['IMDb', film.rating],
+    film.metascore && ['Metacritic', film.metascore],
+    film.rottenTomatoes && ['Rotten Tomatoes', film.rottenTomatoes],
+  ].filter(Boolean)
+  const details = [
+    ['Director', film.director],
+    ['Cast', film.cast.join(', ')],
+    ['Tagline', film.tagline && <em>“{film.tagline}”</em>],
+    ['Language', film.language],
+    ['Country', film.country],
+    ['Release date', film.releaseDate],
+    ['Production', film.companies.join(', ')],
+  ].filter(([, value]) => value)
   // portal: پنل شیشه‌ای backdrop-filter داره و position:fixed رو داخل خودش زندانی می‌کنه
   return createPortal(
     <div className="modal-overlay" {...overlay}>
       <div className="landing-film" role="dialog" aria-modal="true" aria-label={film.title}>
-        <Poster film={film} />
-        <div>
+        <header>
           <h3>{film.title}</h3>
-          <p>{facts.filter(Boolean).join(' · ')}</p>
-          {film.rating > 0 && (
+          {film.originalTitle && !same(film.originalTitle) && <p>{film.originalTitle}</p>}
+          {film.faTitle && !same(film.faTitle) && (
             <p>
-              <IconStar width={14} height={14} className="landing-gold-icon" /> {film.rating}
+              <bdi dir="rtl" lang="fa">{film.faTitle}</bdi>
             </p>
           )}
-          {film.genre.length > 0 && <p>{film.genre.join(', ')}</p>}
-          {film.director && <p>Directed by {film.director}</p>}
-          {film.synopsis && <p>{film.synopsis}</p>}
+          <p>{facts.filter(Boolean).join(' | ')}</p>
+        </header>
+        <div className="landing-film-side">
+          <Poster film={film} />
+          <div className="landing-film-badges">
+            {film.formats.map((f) => (
+              <span key={f}>{f}</span>
+            ))}
+          </div>
+        </div>
+        <div className="landing-film-main">
+          {scores.length > 0 && (
+            <div className="landing-film-badges landing-film-scores">
+              {scores.map(([name, value]) => (
+                <span key={name}>
+                  {name} <b>{value}</b>
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="landing-film-info">
+            {film.synopsis && (
+              <section>
+                <h4>Synopsis</h4>
+                <p>{film.synopsis}</p>
+              </section>
+            )}
+            {film.themes.length > 0 && (
+              <section>
+                <h4>Themes</h4>
+                <div className="landing-film-badges">
+                  {film.themes.map((t) => (
+                    <span key={t}>{t}</span>
+                  ))}
+                </div>
+              </section>
+            )}
+            {details.map(([label, value]) => (
+              <section key={label}>
+                <h4>{label}</h4>
+                <p>{value}</p>
+              </section>
+            ))}
+            {!film.synopsis && !details.length && <p>No details yet for this title.</p>}
+          </div>
           <button
             type="button"
             className="landing-btn landing-btn-gold"
