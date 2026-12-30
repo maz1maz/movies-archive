@@ -1,0 +1,10 @@
+# اسم فایل‌های assets با هر تغییر عوض می‌شه، پس لازم نیست هر بار دوباره پرسیده بشن
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=604800
+/fonts/*
+  ! Cache-Control
+  Cache-Control: public, max-age=604800
+/login-bg.mp4
+  ! Cache-Control
+  Cache-Control: public, max-age=604800

@@ -14,6 +14,8 @@ test('مرورگر فقط پس از بررسی مجدد می‌تواند از �
   const next = await archivePageResponse(new Request(url, { headers }), rows)
   assert.equal(next.status, 304)
   assert.equal(next.body, null)
+  const weak = { 'If-None-Match': 'W/' + first.headers.get('etag') }
+  assert.equal((await archivePageResponse(new Request(url, { headers: weak }), rows)).status, 304)
   const changed = await archivePageResponse(new Request(url, { headers }), [{ ...rows[0], watched: true }])
   assert.equal(changed.status, 200)
   assert.equal((await changed.json())[0].watched, true)
