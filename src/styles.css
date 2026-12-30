@@ -8901,6 +8901,7 @@ body.light .spine-theme-wood .spine-shelf-board {
 }
 .landing-search kbd {
   margin-inline-start: auto;
+  white-space: nowrap;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.05);
   border-radius: 7px;
@@ -9810,8 +9811,9 @@ body.light .spine-theme-wood .spine-shelf-board {
     padding: 26px 26px 46px;
   }
   .landing-search {
-    padding: 15px 20px;
-    font-size: 17px;
+    padding: 15px 16px;
+    gap: 9px;
+    font-size: 16px;
   }
   .landing-panel-shelf-poster {
     width: 84px;
