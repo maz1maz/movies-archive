@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { savedUser, saveUser, watchAuth } from '../utils/authCheck.js'
+import { clearArchive } from '../utils/archiveStore.js'
 
 const AuthContext = createContext(null)
 
@@ -9,6 +10,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(!user)
   const setUser = useCallback((next) => {
     saveUser(next)
+    if (!next) clearArchive()
     setUserState(next)
   }, [])
   const stopCheck = useRef(null)

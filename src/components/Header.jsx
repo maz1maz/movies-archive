@@ -1,3 +1,4 @@
+import { clearArchive } from '../utils/archiveStore.js'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import AlphabetBar from './AlphabetBar.jsx'
@@ -437,6 +438,7 @@ export default function Header({
                 const keys = await caches.keys()
                 for (const k of keys) await caches.delete(k)
               }
+              await clearArchive()
               window.location.reload(true)
             }}
             title="Force refresh & clear offline cache"
