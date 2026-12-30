@@ -9,6 +9,7 @@ import { withMetadataCache } from './lib/metadataFetch.js'
 import { json, rowToFilm, normalizeTitle, EDITABLE, ENRICHABLE_FIELDS, isEmptyMetadata, countSeasonsFromText, decodeHtmlEntities } from './helpers.js'
 import { enrichFilm } from './omdb.js'
 import { findDuplicates } from './lib/duplicates.js'
+import { publicSearch } from './lib/publicSearch.js'
 import { words, closeTitles } from '../src/utils/homeSearch.js'
 import { fetchTotalSeasons, enrichSeriesFromTVMazeById, fetchTvMazePersonUpcoming } from './tvmaze.js'
 import * as XLSX from 'xlsx'
@@ -427,9 +428,9 @@ async function handleFetch(request, env, ctx) {
         : null
 
     // ---- گیت کلی: بدون لاگین هیچ‌چیزی از سایت در دسترس نیست — نه مرور،
-    // نه سرچ، هیچی. فقط خود مسیرهای auth (لاگین/گوگل/خروج/وضعیت فعلی)
+    // هیچی. استثنا: /api/public/search (چند فیلد عمومی، بدون جای فیلم). فقط خود مسیرهای auth (لاگین/گوگل/خروج/وضعیت فعلی)
     // بدون لاگین قابل‌دسترسن، وگرنه هیچ‌کس نمی‌تونه اصلاً وارد بشه. ----
-    const PUBLIC_AUTH_PATHS = ['/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/films/counts', '/api/image-proxy', '/api/decades', '/api/cinema-news', '/api/imdb-go']
+    const PUBLIC_AUTH_PATHS = ['/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/films/counts', '/api/image-proxy', '/api/decades', '/api/cinema-news', '/api/imdb-go', '/api/public/search']
     if (!currentUser && pathname.startsWith('/api/') && !PUBLIC_AUTH_PATHS.includes(pathname)) {
       return json({ error: 'You need to log in to use the archive' }, 401, corsHeaders)
     }
@@ -446,10 +447,13 @@ async function handleFetch(request, env, ctx) {
     // فقط guestها محدود می‌شن؛ کاربر لاگین‌شده (owner) هیچ محدودیتی نداره.
     // شمارنده‌ی sliding-window یک‌دقیقه‌ای رو IP، تو یه KV جدا (RATE_LIMIT) نگه‌داری می‌شه.
     if (!currentUser && env.RATE_LIMIT && pathname.startsWith('/api/')) {
-      const GUEST_LIMIT_PER_MINUTE = 60
+      // سطل پوسترها و جست‌وجوی عمومی جداست: همه‌ی مهمان‌های پشت واسط یک IP دارن و
+      // چند جست‌وجو با پوسترهاش نباید ورود بقیه رو ببنده.
+      const [bucket, GUEST_LIMIT_PER_MINUTE] =
+        pathname === '/api/image-proxy' ? ['img:', 600] : pathname === '/api/public/search' ? ['search:', 60] : ['', 60]
       const ip = request.headers.get('CF-Connecting-IP') || 'unknown'
       const minuteBucket = Math.floor(Date.now() / 60000)
-      const rlKey = `rl:${ip}:${minuteBucket}`
+      const rlKey = `rl:${bucket}${ip}:${minuteBucket}`
       try {
         const current = parseInt((await env.RATE_LIMIT.get(rlKey)) || '0', 10)
         if (current >= GUEST_LIMIT_PER_MINUTE) {
@@ -1163,6 +1167,19 @@ async function handleFetch(request, env, ctx) {
       if (method === 'GET' && pathname === '/api/films/delta') {
         const delta = await filmDelta(db, url.searchParams.get('since'), parseFilmRow)
         return json(delta, 200, { ...corsHeaders, 'Cache-Control': 'private, no-store' })
+      }
+
+      // ---- GET /api/public/search?q= — جست‌وجوی صفحه‌ی ورود، بدون لاگین ----
+      if (method === 'GET' && pathname === '/api/public/search') {
+        const term = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 60)
+        const headers = { ...corsHeaders, 'Cache-Control': 'public, max-age=600' }
+        const edge = globalThis.caches?.default
+        const key = new Request(`https://public-search.local/v1?${new URLSearchParams({ q: term })}`)
+        const hit = await edge?.match(key)
+        if (hit) return json(await hit.json(), 200, headers)
+        const found = await publicSearch(db, term)
+        if (edge) ctx.waitUntil(edge.put(key, json(found, 200, headers)))
+        return json(found, 200, headers)
       }
 
       // ---- GET /api/films/similar?q= — عنوان‌های نزدیک به یه املای غلط (Momento → Memento) ----
@@ -2040,6 +2057,17 @@ async function handleFetch(request, env, ctx) {
           try { await env.BACKUPS.put(THEMES_CACHE_KEY, JSON.stringify(themes), { expirationTtl: 21600 }) } catch {}
         }
         return json(themes, 200, corsHeaders)
+      }
+
+      // ---- GET /api/shelf/films?closet=&row=&shelf= — فقط یک بخش، تا قفسه منتظر کل آرشیو نمونه ----
+      if (method === 'GET' && pathname === '/api/shelf/films') {
+        const spot = ['closet', 'row', 'shelf'].map((k) => url.searchParams.get(k) || '')
+        if (spot.some((v) => !v)) return json({ error: 'closet, row and shelf are required' }, 400, corsHeaders)
+        const rows = await db
+          .prepare("SELECT * FROM films WHERE closet = ? AND row = ? AND shelf = ? AND (mediaType IS NULL OR mediaType != 'digital')")
+          .bind(...spot)
+          .all()
+        return json((rows.results || []).map(parseFilmRow), 200, { ...corsHeaders, 'Cache-Control': 'private, no-store' })
       }
 
       // ---- GET /api/shelves ----

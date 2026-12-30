@@ -67,13 +67,34 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
   // نوار جزئیات بالای قفسه فقط جلدِ «بیرون کشیده» (کلیک‌شده) رو نشون می‌ده —
   // هاور دیگه state ری‌اکت عوض نمی‌کنه (useShelfHover)، که باعث لگ می‌شد
   const shelfHover = useShelfHover((id) => {
-    const f = films.find((x) => x.id === id)
+    const f = (films.length ? films : spot.films || []).find((x) => x.id === id)
     if (f) onSelectFilm(f)
   })
   // اگه با کلیک رو برچسب موقعیت یه فیلم باز شده، مستقیم همون Closet/Row/Section رو باز کن
   const [closet, setCloset] = useState(focusFilm?.closet ? String(focusFilm.closet) : '')
   const [row, setRow] = useState(focusFilm?.row ? String(focusFilm.row) : '')
   const [shelf, setShelf] = useState(focusFilm?.shelf ? String(focusFilm.shelf) : '')
+  // تا رسیدن آرشیو (چند مگابایت)، همین یک بخش رو جدا می‌گیریم. قبلاً تو این مدت
+  // قفسه‌ی پر به‌اشتباه «Nothing shelved here yet» نشون می‌داد.
+  const waiting = !films.length
+  const spotKey = closet && row && shelf ? `${closet}|${row}|${shelf}` : ''
+  const [spot, setSpot] = useState({ key: '', films: null, error: false })
+  const [spotTry, setSpotTry] = useState(0)
+  useEffect(() => {
+    if (!waiting || !spotKey) return
+    const controller = new AbortController()
+    setSpot({ key: spotKey, films: null, error: false })
+    fetch('/api/shelf/films?' + new URLSearchParams({ closet, row, shelf }), { signal: controller.signal })
+      .then(async (r) => {
+        const rows = r.ok ? await r.json() : null
+        if (!Array.isArray(rows)) throw new Error('Invalid response')
+        if (!controller.signal.aborted) setSpot({ key: spotKey, films: rows, error: false })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSpot({ key: spotKey, films: null, error: true })
+      })
+    return () => controller.abort()
+  }, [waiting, spotKey, spotTry])
   // ظرفیت هر بخش به کمد بستگی داره (C1–C4: ۵۵/۳۵/۳۵، C5–C6: ۵۵/۴۵، C7–C8: ۴۰/۳۰)
   const SECTIONS = useMemo(
     () => sectionNumsFor(closet).map((num) => ({ num, label: `Section ${num}`, capacity: sectionCapacity(closet, num) })),
@@ -457,10 +478,12 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
   // فیلم‌های قفسه‌ی (بخش) انتخاب‌شده
   const shelfFilms = useMemo(() => {
     if (!closet || !row || !shelf) return []
-    return (sectionIndex[`${closet}|${row}|${shelf}`] || [])
+    const here = waiting ? (spot.key === spotKey && spot.films) || [] : sectionIndex[`${closet}|${row}|${shelf}`] || []
+    return here
       .slice()
       .sort(compareTitles)
-  }, [closet, row, shelf, sectionIndex])
+  }, [closet, row, shelf, sectionIndex, waiting, spot, spotKey])
+  const spotPending = waiting && !(spot.key === spotKey && spot.films)
 
   // هر نسخه یه جلد جدا رو قفسه‌ست (مثل BookshelfView)، نه یه جلد با «×N»
   const shelfCases = useMemo(
@@ -1119,6 +1142,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
           </button>
         </div>
 
+        {waiting && !spotKey && <p className="shelves-loading" role="status">Loading the archive… counts will fill in.</p>}
         {shelvesView === 'wall' ? (
           <div className="location-browser-body">
             <BookshelfView
@@ -1525,7 +1549,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
 
               <div className="shelf-view-meter">
                 <span className="shelf-view-meter-count">
-                  {shelfCopiesCount} <span className="shelf-view-meter-total">/ {currentSection.capacity}</span> copies
+                  {spotPending ? '…' : shelfCopiesCount} <span className="shelf-view-meter-total">/ {currentSection.capacity}</span> copies
                   {shelfFilms.length !== shelfCopiesCount && (
                     <span className="shelf-view-meter-sub"> ({shelfFilms.length} titles)</span>
                   )}
@@ -1538,7 +1562,15 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                 </span>
               </div>
 
-              {shelfFilms.length === 0 ? (
+              {spotPending ? (
+                <div className="status empty-state" role="status">
+                  <span className="empty-icon"><IconArchive width={22} height={22} /></span>
+                  <p>{spot.error ? 'Could not load this shelf. Check your connection.' : 'Loading this shelf…'}</p>
+                  {spot.error && (
+                    <button type="button" className="btn" onClick={() => setSpotTry((n) => n + 1)}>Try again</button>
+                  )}
+                </div>
+              ) : shelfFilms.length === 0 ? (
                 <div className="status empty-state">
                   <span className="empty-icon"><IconArchive width={22} height={22} /></span>
                   <p>Nothing shelved here yet. Move available films from inventory below.</p>
@@ -1792,7 +1824,9 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
               {filteredFilms.length === 0 ? (
                 <div className="status empty-state">
                   <p>
-                    {hideShelved && !filmQuery.trim()
+                    {waiting
+                      ? 'Loading the archive…'
+                      : hideShelved && !filmQuery.trim()
                       ? 'No unassigned films available in inventory. All physical films have been added to a location.'
                       : 'No films match your search.'}
                   </p>

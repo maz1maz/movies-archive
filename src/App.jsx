@@ -62,12 +62,18 @@ export default function App() {
   // شمارش کارت‌های صفحه‌ی اصلی (Blu-ray Movies, Digital Series, ...) — از
   // یه endpoint سبک (/api/films/counts) میاد، نه از فچ کامل allFilmsUnfiltered
   // (که برای ۱۷٬۰۰۰+ ردیف چند ده مگابایته و ممکنه fail بشه).
-  const [serverCounts, setServerCounts] = useState(null)
+  // آخرین شمارش رو نگه می‌داریم تا دفعه‌ی بعد، قبل از رسیدن داده، «۰» دیده نشه
+  const [serverCounts, setServerCounts] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('fa_counts')) } catch { return null }
+  })
   useEffect(() => {
     fetch('/api/films/counts')
       .then((r) => r.json())
       .then((data) => {
-        if (data && typeof data === 'object' && !data.error) setServerCounts(data)
+        if (data && typeof data === 'object' && !data.error) {
+          setServerCounts(data)
+          try { localStorage.setItem('fa_counts', JSON.stringify(data)) } catch {}
+        }
       })
       .catch(() => {})
   }, [])
@@ -1124,7 +1130,7 @@ export default function App() {
   // در یک پیمایش، هم شمارنده‌ها و هم فهرست پوسترهای همه‌ی بخش‌ها آماده می‌شوند.
   const { counts, homePosters, digitalPosters, physicalPosters, physicalSeriesPosters, digitalMoviePosters, digitalSeriesPosters } =
     useMemo(() => summarizeArchive(allFilmsUnfiltered), [allFilmsUnfiltered])
-  const folderCounts = serverCounts && !allFilmsUnfiltered.length ? serverCounts : counts
+  const folderCounts = allFilmsUnfiltered.length ? counts : serverCounts
   const sectionPosters =
     section === 'physical'
       ? physicalPosters

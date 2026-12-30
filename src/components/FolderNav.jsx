@@ -131,6 +131,8 @@ export default function FolderNav({
     return toRows(archiveReady ? closeTitles(allFilms, term) : remote.similar)
   }, [term, results, searchFilms, archiveReady, allFilms, remote])
 
+  // تا وقتی شمارش نرسیده «…»؛ صفر یعنی آرشیو خالیه و گمراه‌کننده بود
+  const num = (...keys) => (counts ? keys.reduce((n, k) => n + (counts[k] || 0), 0) : '…')
   const searching = query.trim().length >= 2
 
   return (
@@ -156,15 +158,15 @@ export default function FolderNav({
               aria-expanded={browseOpen}
             >
               <div className="folder-nav-stat">
-                <span className="folder-nav-stat-value">{counts.physical || 0}</span>
+                <span className="folder-nav-stat-value">{num('physical')}</span>
                 <span className="folder-nav-stat-label">Blu-ray</span>
               </div>
               <div className="folder-nav-stat">
-                <span className="folder-nav-stat-value">{(counts.digitalMovies || 0) + (counts.digitalSeries || 0)}</span>
+                <span className="folder-nav-stat-value">{num('digitalMovies', 'digitalSeries')}</span>
                 <span className="folder-nav-stat-label">Digital</span>
               </div>
               <div className="folder-nav-stat">
-                <span className="folder-nav-stat-value">{(counts.digitalSeries || 0) + (counts.physicalSeries || 0)}</span>
+                <span className="folder-nav-stat-value">{num('digitalSeries', 'physicalSeries')}</span>
                 <span className="folder-nav-stat-label">Series</span>
               </div>
               <IconChevronRight width={16} height={16} className={browseOpen ? 'folder-nav-stats-chevron folder-nav-stats-chevron-open' : 'folder-nav-stats-chevron'} />
@@ -230,7 +232,7 @@ export default function FolderNav({
                 </span>
                 <span className="folder-card-text">
                   <h2>Blu-ray Movies</h2>
-                  <p>Physical · {counts.physical} items</p>
+                  <p>Physical · {num('physical')} items</p>
                 </span>
                 <IconChevronRight width={18} height={18} className="folder-card-chevron" />
               </button>
@@ -240,7 +242,7 @@ export default function FolderNav({
                 </span>
                 <span className="folder-card-text">
                   <h2>Blu-ray Series</h2>
-                  <p>Physical · {counts.physicalSeries || 0} items</p>
+                  <p>Physical · {num('physicalSeries')} items</p>
                 </span>
                 <IconChevronRight width={18} height={18} className="folder-card-chevron" />
               </button>
@@ -250,7 +252,7 @@ export default function FolderNav({
                 </span>
                 <span className="folder-card-text">
                   <h2>Digital Movies</h2>
-                  <p>Drive · {counts.digitalMovies} items</p>
+                  <p>Drive · {num('digitalMovies')} items</p>
                 </span>
                 <IconChevronRight width={18} height={18} className="folder-card-chevron" />
               </button>
@@ -260,7 +262,7 @@ export default function FolderNav({
                 </span>
                 <span className="folder-card-text">
                   <h2>Digital Series</h2>
-                  <p>Drive · {counts.digitalSeries} items</p>
+                  <p>Drive · {num('digitalSeries')} items</p>
                 </span>
                 <IconChevronRight width={18} height={18} className="folder-card-chevron" />
               </button>
