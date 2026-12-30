@@ -4650,9 +4650,11 @@ body.light .header {
   }
   .brand-section-info {
     position: absolute;
-    top: 0;
+    top: 10px;
     right: 0;
+    flex-direction: column;
     align-items: flex-end;
+    gap: 4px;
   }
   .actions {
     width: 100%;
@@ -11210,10 +11212,6 @@ body.light .marquee-band::after {
   gap: 12px;
   flex-wrap: wrap;
 }
-.discover-year {
-  width: auto;
-  min-width: 90px;
-}
 .discover-decades {
   display: grid;
   gap: 6px;
@@ -12402,7 +12400,7 @@ a.cine-collection-poster-btn {
   .shelf-browser { padding-top: env(safe-area-inset-top); }
   .shelf-browser .location-browser-head {
     display: grid !important;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: 1fr auto auto;
     gap: 8px !important;
     padding: 8px 14px;
     align-items: center;
@@ -12885,3 +12883,82 @@ body.light .sc-summary progress, body.light .sc-summary progress::-webkit-progre
     font-size: 16px !important;
   }
 }
+
+/* ---------- کادر و منوی پایه‌ی .input ----------
+   این کلاس هیچ استایلی نداشت: سفید و ۲۱ پیکسل، هم در تم تیره زننده بود هم روی گوشی سخت لمس می‌شد.
+   با :where وزن صفر داره تا هر قانون دیگه‌ای همچنان برنده باشه */
+:where(select.input, input.input, textarea.input) {
+  width: 100%;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: 10px;
+  background-color: var(--surface);
+  color: var(--text);
+  font: 500 14px/1.3 var(--font-sans, inherit);
+}
+:where(select.input) { cursor: pointer; }
+:where(select.input, input.input, textarea.input):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.oscars-field > label { display: block; margin-bottom: 4px; }
+
+/* متن‌های فارسیِ پنل‌ها: جهت از خود متن، تا نقطه‌ی آخر جمله سر جاش بیاد */
+.dashboard-panel :is(p, .empty) { unicode-bidi: plaintext; }
+
+/* کارت‌ها <button> هستن و محتوای کوتاه‌تر وسط‌چین عمودی می‌شد؛ پوسترهای یک ردیف هم‌تراز نبودن */
+.grid > .card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+
+.modal-loan > .modal-close { margin-left: auto; }
+
+/* افزودن درایو زیر فهرست درایوها، نه ستونی کنارش */
+.drive-browser-glass .closet-grid-wrap { flex-direction: column; align-items: center; }
+.drive-add-row { display: flex; gap: 8px; justify-content: center; width: 100%; max-width: 720px; margin-top: 16px; }
+.drive-add-row .film-selector-search { flex: 1; min-width: 0; max-width: 260px; }
+.drive-add-row .btn { flex: none; }
+
+@media (max-width: 720px) {
+  .pagination button,
+  .pagination-jump-input { min-height: 34px; }
+  .pagination-num { min-width: 32px; }
+  .pagination-numbers { gap: 4px; }
+  .oscars-field + .oscars-field { margin-top: 4px; }
+  .oscars-field + .btn { margin-top: 10px; }
+  .filter-menu-item { min-height: 44px; }
+  .filter-menu-label { white-space: nowrap; }
+  .sphere-layout-btn { min-height: 34px; }
+  .pagination button { white-space: nowrap; }
+  .pagination-jump { margin-inline-start: 0; }
+  .pagination-jump-input { width: 58px; padding-inline: 6px; }
+  .drive-browser-glass .location-browser-head { position: relative; padding-right: 56px; }
+  .drive-browser-glass .location-browser-head .modal-close { position: absolute; top: 14px; right: 14px; }
+  /* Save بیرون از کادر می‌افتاد */
+  .edit-actions { flex-wrap: wrap; }
+  .edit-primary-actions { flex: 1 1 auto; flex-wrap: wrap; }
+  .drive-add-row .film-selector-search { max-width: none; }
+  .drive-browser-glass .closet-card-idx { font-size: 22px; }
+}
+@media (pointer: coarse) {
+  .star-rating.interactive .star { min-width: 32px; min-height: 32px; }
+  .loan-badge.manage-loan-btn, .shelf-back-btn { min-height: 34px; }
+  .manage-loan-btn + .manage-loan-btn { margin-inline-start: 6px; }
+}
+@media (max-width: 480px) {
+  .pagination { gap: 4px; }
+  .pagination button { padding-inline: 6px; }
+  .card-location { flex-wrap: nowrap; gap: 3px; font-size: 11px; letter-spacing: 0; }
+  .card-location-slot { margin-left: 1px; padding-left: 4px; font-size: 11px; }
+  /* سه کارت در هر ردیف: «Unwatched» و «Winner» جا نمی‌شدن */
+  .rating-badge,
+  .watched-badge { max-width: none; padding: 3px 5px; font-size: 8.5px; }
+  .rating-badge { left: 5px; }
+  .watched-badge { right: 5px; }
+  .dashboard-badge-winner { bottom: 32px; }
+  .dashboard-badge-order { padding: 5px 8px; }
+}
+
+/* تم روشن: متن تیره روی زمینه‌ی تیره‌ی نتایج جست‌وجوی خانه خونده نمی‌شد */
+body.light .folder-nav-search-results { background: #ffffff; border-color: var(--border-strong); }
+
+/* شب/روز در خانه: گوشه‌ی روبه‌روی چرخ‌دنده، تا برای همه (نه فقط مدیر) یک‌جا باشه */
+.folder-theme-toggle { right: auto; left: 6px; }
+.shelf-theme-toggle { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; margin-inline-start: auto; }

@@ -12,6 +12,7 @@ import FilmModal from './components/FilmModal.jsx'
 import EditModal from './components/EditModal.jsx'
 import PersonModal from './components/PersonModal.jsx'
 import FolderNav from './components/FolderNav.jsx'
+import ThemeToggle from './components/ThemeToggle.jsx'
 import DashboardPanel, { DiscoverMenu } from './components/DashboardPanel.jsx'
 import PosterCollage from './components/PosterCollage.jsx'
 import { parseImportCsv, matchEntriesToFilms } from './utils/csvImport.js'
@@ -1244,9 +1245,12 @@ export default function App() {
       ) : ['year-in-film','movements'].includes(section) ? (
         <>
           <div className="discover-page">
-            <button type="button" className="btn discover-page-back" onClick={() => changeSection('discover')}>
-              ← Back
-            </button>
+            <div className="dashboard-topbar discover-page-back">
+              <button type="button" className="btn" onClick={() => changeSection('discover')}>
+                ← Back
+              </button>
+              <ThemeToggle />
+            </div>
             <div className="discover-menu-bar">
               <DiscoverMenu current={section === 'year-in-film' ? 'year' : 'movements'} onSelect={discoverNav} />
             </div>

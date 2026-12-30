@@ -1,3 +1,4 @@
+import ThemeToggle from './ThemeToggle.jsx'
 import { readPage } from '../utils/readArchive.js'
 import MobileShelf from './MobileShelf.jsx'
 import { shelfWindow } from '../utils/shelfWindow.js'
@@ -1016,6 +1017,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
               <p className="export-sub" style={{ margin: '4px 0 0' }}>Section: pick a closet, row and section to fill, empty or move it · Wall: every filled section, one after another</p>
             </div>
           </div>
+          <ThemeToggle className="shelf-back-btn shelf-theme-toggle" />
           {mobile && <button type="button" className="shelf-back-btn shelf-mobile-tools" aria-expanded={tools}
             onClick={() => setTools(value => !value)}>{tools ? 'Done' : 'Tools'}</button>}
           <div className="shelf-print-tools" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

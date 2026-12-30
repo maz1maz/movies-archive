@@ -52,10 +52,11 @@ function PosterGrid({ films, onOpenFilm, mediaMap }) {
 export default function DashboardDiscoverPanel({ films = [], onOpenFilm, onFilmsChanged, only = null, title = null }) {
   const unique = useMemo(() => dedupe(films.filter((f) => f.itemType !== 'series')), [films])
 
-  // همه‌ی سال‌ها از امسال تا قدیمی‌ترین فیلمِ آرشیو (نه فقط سال‌هایی که فیلم داری)
+  // همه‌ی سال‌ها از امسال تا قدیمی‌ترین فیلمِ آرشیو (نه فقط سال‌هایی که فیلم داری).
+  // دست‌کم تا ۱۹۲۰: آرشیو روی گوشی دیر می‌رسه و تا اون موقع فهرست فقط «امسال» رو داشت
   const years = useMemo(() => {
     const now = new Date().getFullYear()
-    const min = Math.min(now, ...unique.map((f) => Number(f.year)).filter((y) => y > 1880))
+    const min = unique.reduce((m, f) => (f.year > 1880 && f.year < m ? Number(f.year) : m), 1920)
     return Array.from({ length: now - min + 1 }, (_, i) => now - i)
   }, [unique])
   const [year, setYear] = useState(null)
@@ -253,13 +254,15 @@ export default function DashboardDiscoverPanel({ films = [], onOpenFilm, onFilms
       <section>
         <div className="discover-head">
           <h2>Best of {activeYear || '—'}</h2>
-          <select className="input discover-year" value={activeYear || ''} onChange={(e) => setYear(Number(e.target.value))}>
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
+          {/* منوی خود سایت به‌جای select مرورگر که ۲۱ پیکسل و سفید بود و روی گوشی سخت لمس می‌شد */}
+          {years.length > 0 && (
+            <FilterMenu
+              label="Year"
+              value={activeYear}
+              options={years.map((y) => ({ value: y, label: String(y) }))}
+              onChange={setYear}
+            />
+          )}
         </div>
         <p className="oscars-intro">
           Highest rated on TMDB, numbered in that order. Then your top films of the year from your own ratings.{' '}
@@ -323,7 +326,8 @@ export default function DashboardDiscoverPanel({ films = [], onOpenFilm, onFilms
       <section style={{ marginTop: 28 }}>
         <h2>Cult, experimental &amp; movements</h2>
         <p className="oscars-intro">Tagged automatically from TMDB keywords, plus movement guesses from director, country and year. Fills in over the next few weeks.</p>
-        <div className="discover-filter-row">
+        {/* تا آرشیو نرسیده، این منو یک کادر خالی بود */}
+        {byTag.length > 0 && <div className="discover-filter-row">
           <FilterMenu
             className="discover-tag-menu"
             ariaLabel="Movement"
@@ -332,7 +336,7 @@ export default function DashboardDiscoverPanel({ films = [], onOpenFilm, onFilms
             options={byTag.map(([tag, list]) => ({ value: tag, label: TAG_LABELS[tag] || tag, count: list.length }))}
             onChange={(tag) => { setActiveTag(tag); setTagPage(1) }}
           />
-        </div>
+        </div>}
         <input
           className="input discover-search"
           placeholder={`Search in ${TAG_LABELS[shownTag] || 'this list'}… (title, director, year)`}
@@ -353,7 +357,7 @@ export default function DashboardDiscoverPanel({ films = [], onOpenFilm, onFilms
             )}
           </>
         ) : (
-          <div className="empty">{tq ? 'No matches.' : 'No tagged films yet.'}</div>
+          <div className="empty">{tq ? 'No matches.' : films.length ? 'No tagged films yet.' : 'Loading the archive…'}</div>
         )}
       </section>
       )}
