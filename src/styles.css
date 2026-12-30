@@ -13009,3 +13009,54 @@ body.light .cine-info-badges-top .imdb-badge-cine :is(.imdb-badge-top, .imdb-sco
 body.light .person-imdb-link { color: #7a5c00; }
 body.light .person-letterboxd-link { color: #04702f; }
 body.light .letterboxd-tag-val { color: #04702f; }
+
+/* ---------- تبلت ----------
+   عمودی و آی‌پد افقی: نام سایت دو خطی و دکمه‌ها دو ردیفی می‌شدن و پوسترها سه‌تایی و غول‌پیکر بودن */
+@media (min-width: 721px) and (max-width: 1120px) {
+  .header-inner { gap: 12px; }
+  .header-brand-group { align-items: center; gap: 10px; }
+  .brand-title, .brand-owner { white-space: nowrap; }
+  .brand-title { font-size: 22px; }
+  .brand-section-info { flex-direction: column; align-items: flex-end; gap: 3px; }
+  .actions { flex-wrap: nowrap; gap: 6px; }
+  .actions .btn { padding-inline: 11px; }
+  .refresh-btn .btn-label { display: none; }
+  /* عنوان و دکمه‌های قفسه‌ها در یک ردیف */
+  .shelf-browser .location-browser-head > div:first-child { flex: 1 1 300px; min-width: 0; flex-wrap: nowrap !important; }
+  .shelf-browser .location-browser-head > div:first-child > .shelf-back-btn { flex: none; }
+  .shelf-browser .shelf-print-tools { flex: 1 1 auto; }
+  .shelf-browser .shelf-print-tools .modal-close { margin-inline-start: auto; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px; }
+}
+@media (min-width: 721px) and (max-width: 800px) {
+  .actions .btn-label { display: none; }
+}
+/* right: 50% عرض نوار رو نصف صفحه می‌کرد و نوشته‌ی فیلترها می‌برید */
+@media (max-width: 1280px) {
+  .sphere-filters { left: 0; right: 0; margin-inline: auto; width: max-content; transform: none; }
+}
+/* دکمه‌های تم و مدیریت روی گوشه‌ی کادر صفحه‌ی اول نیفتن */
+@media (min-width: 860px) and (max-width: 1300px) {
+  .folder-nav { padding-top: 64px; }
+  .folder-nav .folder-admin-gear { top: -50px; }
+}
+/* هدف لمسی: با انگشت، نه فقط روی صفحه‌ی باریک */
+@media (pointer: coarse) {
+  .pagination button,
+  .pagination-jump-input { min-height: 36px; }
+  .pagination-num { min-width: 36px; }
+  .pagination-numbers { gap: 4px; }
+  .sphere-layout-btn { min-height: 36px; }
+  .filter-menu-item { min-height: 44px; }
+  .filter-menu-label { white-space: nowrap; }
+}
+@media (pointer: coarse) and (min-width: 721px) {
+  .export-letter-bar button { min-width: 34px; height: 36px; }
+  .location-chip { min-height: 34px; }
+  :is(.person-imdb-link, .person-letterboxd-link, .person-follow-btn) { display: inline-flex; align-items: center; min-height: 32px; padding-inline: 10px; }
+  .dashboard-badge-order { min-height: 30px; padding: 5px 10px; }
+  .modal-close { min-width: 38px; min-height: 38px; }
+  :is(.cine-close, .cine-edit-btn) { width: 38px; height: 38px; }
+}
+/* نوشته‌ی خاکستری روی کاشی طلاییِ زیر ماوس یا انگشت خوانا نبود */
+.sc-page .sc-grid-cards > button:is(:hover, [aria-pressed=true]) > * { color: inherit; }

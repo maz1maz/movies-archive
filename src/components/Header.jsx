@@ -428,7 +428,7 @@ export default function Header({
 
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn btn-ghost refresh-btn"
             onClick={async () => {
               if ('serviceWorker' in navigator) {
                 const regs = await navigator.serviceWorker.getRegistrations()
@@ -443,6 +443,7 @@ export default function Header({
             }}
             title="Force refresh & clear offline cache"
             style={{ fontSize: '12px', padding: '6px 10px' }}
+            aria-label="Refresh App"
           >
             ↻ <span className="btn-label">Refresh App</span>
           </button>
