@@ -532,6 +532,10 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
                                     <button type="button" className="person-award-poster" onClick={() => onSelectFilm(own)} aria-label={`Open ${own.title}`}>
                                       {art}
                                     </button>
+                                  ) : g.work ? (
+                                    <a className="person-award-poster" href={imdbUrl({ title: g.work, year: g.awards[0].year })} target="_blank" rel="noopener noreferrer" aria-label={`${g.work} on IMDb`}>
+                                      {art}
+                                    </a>
                                   ) : (
                                     <span className="person-award-poster" aria-hidden="true">{art}</span>
                                   )}
