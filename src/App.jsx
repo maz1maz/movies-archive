@@ -248,10 +248,16 @@ export default function App() {
     () => buildSlotIndex(physicalFilms.length ? physicalFilms : allFilmsUnfiltered || []),
     [physicalFilms, allFilmsUnfiltered]
   )
+  // اگه فیلم از پنجره‌ی یک هنرمند باز شده بود، اون پنجره روی قفسه نیاد؛ بعد از بستن قفسه برمی‌گرده
+  const [personAfterShelf, setPersonAfterShelf] = useState(null)
   const showOnShelf = (film) => {
     setShelfFocus(film)
     setShowLocationBrowser('section')
-    closeFilmModal()
+    if (personBeforeFilm) setPersonAfterShelf(personBeforeFilm)
+    setPersonBeforeFilm(null)
+    setSelected(null)
+    setForceFilmOverlay(false)
+    setShelfNavFilms(null)
   }
   const [showDriveBrowser, setShowDriveBrowser] = useState(false)
   const [forceFilmOverlay, setForceFilmOverlay] = useState(false)
@@ -1771,6 +1777,8 @@ export default function App() {
             onClose={() => {
               setShowLocationBrowser(false)
               setShelfFocus(null)
+              if (personAfterShelf) setSelectedPerson(personAfterShelf)
+              setPersonAfterShelf(null)
             }}
           />
         </Suspense>
