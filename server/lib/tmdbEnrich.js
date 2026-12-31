@@ -1,6 +1,6 @@
 import { findPerson } from './personPage.js'
 import { metadataFetch } from './metadataFetch.js'
-import { normalizeTitle } from '../helpers.js'
+import { isOwned, titleIndex } from '../../src/utils/personFilms.js'
 import { resolveWikidataLabels, languageCodeToName } from './wikidata.js'
 import { fetchLetterboxdRating } from './letterboxd.js'
 
@@ -287,6 +287,7 @@ export async function fetchDirectorRecommendations(db, name, env) {
       candidates.push({
         tmdbId: c.id,
         title: c.title,
+        originalTitle: c.original_title || null,
         year: parseInt(c.release_date.slice(0, 4), 10),
         popularity: c.popularity || 0,
         tmdbRating: typeof c.vote_average === 'number' ? c.vote_average : null,
@@ -295,13 +296,11 @@ export async function fetchDirectorRecommendations(db, name, env) {
     }
     if (!candidates.length) return []
 
-    // فیلم‌هایی که از قبل تو آرشیون رو حذف کن (تطبیق با عنوان+سال، نادیده
-    // گرفتن حروف بزرگ/کوچیک — همون منطق دوپلیکیت‌یاب).
-    const existingRes = await db.prepare('SELECT title, year FROM films').all()
-    const existingKeys = new Set(
-      (existingRes.results || []).map((f) => `${normalizeTitle(f.title)}|${f.year || ''}`)
-    )
-    const missing = candidates.filter((c) => !existingKeys.has(`${normalizeTitle(c.title)}|${c.year || ''}`))
+    // فیلم‌هایی که از قبل تو آرشیون رو حذف کن (تطبیق با عنوان یا عنوان اصلی + سال؛
+    // لهجه و حروف بزرگ/کوچیک مهم نیست: «TÁR» همون «Tár» است).
+    const existingRes = await db.prepare('SELECT title, originalTitle, year FROM films').all()
+    const index = titleIndex(existingRes.results)
+    const missing = candidates.filter((c) => !isOwned(index, [c.title, c.originalTitle], c.year))
 
     // فیلتر اصلیِ کیفیت: امتیاز خودِ TMDB بالای ۷ (همون مقیاس IMDb، رایگان،
     // از قبل داریمش). فقط پرمحبوب‌ترین ۲۰ تا از این‌ها رو برای غنی‌سازی چک می‌کنیم.

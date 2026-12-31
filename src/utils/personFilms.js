@@ -21,6 +21,10 @@ export function titleIndex(films) {
   return index
 }
 
+// همین فیلم در آرشیو هست؟ (لهجه و حروف بزرگ مهم نیست؛ یک سال اختلاف قبوله)
+export const isOwned = (index, titles, year) =>
+  titles.some((t) => (index.get(normTitle(t)) || []).some((f) => Math.abs(Number(f.year) - Number(year)) <= 1))
+
 function fromCredits(index, credits) {
   const found = []
   for (const c of credits || []) {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { copyFinder, countLabel, personRecords, uniqueFilms } from '../src/utils/personFilms.js'
+import { copyFinder, countLabel, isOwned, personRecords, titleIndex, uniqueFilms } from '../src/utils/personFilms.js'
 
 const film = (id, title, year, more = {}) => ({ id, title, year, cast: ['A', 'B', 'C'], mediaType: 'physical', ...more })
 const films = [
@@ -43,4 +43,12 @@ test('کارت جای نسخه‌ی بلوری را پیدا می‌کند حت�
   assert.equal(copies(list[0]).physical.id, 3)
   assert.deepEqual(copies(list[0]).digital.map((f) => f.id), [1])
   assert.equal(copies(list[3]).physical, null)
+})
+
+test('فیلمی که در آرشیو هست با املای دیگر هم «ندارید» حساب نمی‌شود', () => {
+  const index = titleIndex([film(20, 'Tár', 2022, { originalTitle: 'Tar' }), film(21, 'La Vérité', 1960, { originalTitle: 'The Truth' }), film(22, 'Evil', 2003)])
+  assert.ok(isOwned(index, ['TÁR'], 2022))
+  assert.ok(isOwned(index, ['The Truth'], 1961))
+  assert.ok(!isOwned(index, ['Evil'], 2010))
+  assert.ok(!isOwned(index, ['Little Children', null], 2006))
 })

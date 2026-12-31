@@ -6,7 +6,7 @@ import { proxyImg } from '../utils/proxyImg.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useOverlayClose } from '../hooks/useOverlayClose.js'
 import { imdbUrl, imdbPersonUrl } from '../utils/imdbLink.js'
-import { copyFinder, countLabel, filmKeys, normTitle, personRecords, titleIndex, uniqueFilms } from '../utils/personFilms.js'
+import { copyFinder, countLabel, filmKeys, isOwned, normTitle, personRecords, titleIndex, uniqueFilms } from '../utils/personFilms.js'
 import { parseDriveNumbers } from '../utils/driveDisplay.js'
 
 // رنگ جامِ هر جایزه از روی اسمش
@@ -370,7 +370,11 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
   const [directorExtras, setDirectorExtras] = useState(null)
   const [extrasLoading, setExtrasLoading] = useState(false)
   const [allAwards, setAllAwards] = useState(false)
-  const recommendations = (isDirector && directorExtras?.recommendations) || []
+  // فهرست ذخیره‌شده تا ۳۰ روز می‌مونه؛ فیلمی که داری (یا تازه خریدی) این‌جا نیاد
+  const recommendations = useMemo(
+    () => ((isDirector && directorExtras?.recommendations) || []).filter((r) => !isOwned(knownIndex, [r.title], r.year)),
+    [isDirector, directorExtras, knownIndex]
+  )
   useEffect(() => {
     setDirectorExtras(null)
     setAllAwards(false)
