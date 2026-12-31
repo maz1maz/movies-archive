@@ -6,7 +6,7 @@ import { useShelfZoom, useShelfTheme, MIN_SHELF_ZOOM, MAX_SHELF_ZOOM } from '../
 import SpineCase from './SpineCase.jsx'
 import { compareTitles } from '../utils/shelfOrder.js'
 import { sectionNumsFor } from '../utils/sectionCapacity.js'
-import { useShelfHover } from '../hooks/useShelfHover.js'
+import { openSlot, useShelfHover } from '../hooks/useShelfHover.js'
 
 // زوم پایه: تو این زوم یه ردیف قفسه دقیقاً SLOTS_PER_ROW_AT_BASE جلد جا می‌گیره
 const BASE_ZOOM = 0.8
@@ -574,10 +574,7 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
                               onClick={(e) => {
                                 const rowEl = e.currentTarget.closest('.bluray-shelf-group')?.querySelector('.bluray-shelf-row')
                                 const caseEl = rowEl?.children[i]
-                                if (!caseEl) return
-                                rowEl.querySelectorAll('.bluray-case.is-open').forEach((x) => x.classList.remove('is-open'))
-                                caseEl.classList.add('is-open')
-                                rowEl.classList.add('has-open')
+                                if (caseEl) openSlot(rowEl, caseEl)
                               }}
                             >
                               {slotOffset + i + 1}

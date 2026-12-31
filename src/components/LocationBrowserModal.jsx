@@ -14,7 +14,7 @@ import { useShelfZoom, useShelfTheme, MIN_SHELF_ZOOM, MAX_SHELF_ZOOM } from '../
 import BookshelfView from './BookshelfView.jsx'
 import { alphabetRange } from '../utils/shelfRange.js'
 import SpineCase from './SpineCase.jsx'
-import { useShelfHover } from '../hooks/useShelfHover.js'
+import { openSlot, useShelfHover, useShelfKeys } from '../hooks/useShelfHover.js'
 
 // زوم پایه: تو این زوم یه ردیف قفسه دقیقاً SLOTS_PER_ROW_AT_BASE جلد جا می‌گیره
 const BASE_ZOOM = 0.8
@@ -511,6 +511,13 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
   // از لینک قفسه‌ی یک فیلم اومده: فقط می‌خواد جاش رو ببینه، فهرست فیلم‌های بی‌جا بسته می‌مونه
   const [inventoryOpen, setInventoryOpen] = useState(!focusFilm)
   const windowOnShelf = useMemo(() => shelfWindow(shelfCases, focusId), [shelfCases, focusId])
+  useShelfKeys((by) => {
+    if (!windowOnShelf) return
+    const id = String(shelfCases[windowOnShelf.center].f.id)
+    let i = windowOnShelf.center + by
+    while (shelfCases[i] && String(shelfCases[i].f.id) === id) i += by // نسخه‌های همون فیلم
+    if (shelfCases[i]) setFocusId(shelfCases[i].f.id)
+  })
   const rowSize = windowOnShelf ? shelfSlots.length : casesPerRow
   const [viewWidth, setViewWidth] = useState(0)
   useLayoutEffect(() => {
@@ -1658,10 +1665,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                                 }
                                 const rowEl = e.currentTarget.closest('.bluray-shelf-group')?.querySelector('.bluray-shelf-row')
                                 const caseEl = rowEl?.children[i]
-                                if (!caseEl) return
-                                rowEl.querySelectorAll('.bluray-case.is-open').forEach((x) => x.classList.remove('is-open'))
-                                caseEl.classList.add('is-open')
-                                rowEl.classList.add('has-open')
+                                if (caseEl) openSlot(rowEl, caseEl)
                               }}
                             >
                               {rowIdx * rowSize + i + 1}
