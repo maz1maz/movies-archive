@@ -508,6 +508,8 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
   }, [shelfCases, currentSection, casesPerRow])
 
   const [focusId, setFocusId] = useState(focusFilm?.id ?? null)
+  // از لینک قفسه‌ی یک فیلم اومده: فقط می‌خواد جاش رو ببینه، فهرست فیلم‌های بی‌جا بسته می‌مونه
+  const [inventoryOpen, setInventoryOpen] = useState(!focusFilm)
   const windowOnShelf = useMemo(() => shelfWindow(shelfCases, focusId), [shelfCases, focusId])
   const rowSize = windowOnShelf ? shelfSlots.length : casesPerRow
   const [viewWidth, setViewWidth] = useState(0)
@@ -1729,7 +1731,12 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
 
           {mobile && !tools && <button type="button" className="shelf-back-btn shelf-inventory-link"
             onClick={() => { jumpToInventory.current = true; setTools(true) }}>Available inventory</button>}
-          <div className="film-selector">
+          {!inventoryOpen && !mobile && (
+            <button type="button" className="shelf-back-btn shelf-inventory-link" onClick={() => setInventoryOpen(true)}>
+              Assign films to this shelf
+            </button>
+          )}
+          {(inventoryOpen || mobile) && <div className="film-selector">
             <div className="film-selector-head">
               <div className="film-selector-title">
                 <h3>
@@ -1859,7 +1866,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                 })
               )}
             </div>
-          </div>
+          </div>}
         </div>
         )}
       </div>
