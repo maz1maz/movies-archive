@@ -2039,6 +2039,7 @@ body.light .header {
 .location-browser-body {
   flex: 1 1 auto;
   overflow-y: auto;
+  scrollbar-color: var(--border-strong) transparent;
   padding: 24px 28px 40px;
 }
 
@@ -12217,8 +12218,26 @@ a.cine-collection-poster-btn {
   user-select: none;
 }
 .shelf-slot-numbers span { cursor: pointer; }
-.shelf-slot-numbers span:hover { color: var(--text, #fff); opacity: 1; }
+/* پس‌زمینه همیشه چوب تیره‌ست، پس رنگ متن تم روشن اینجا دیده نمی‌شه */
+.shelf-slot-numbers span:hover { color: #fff; opacity: 1; }
 .shelf-slot-numbers span.is-empty-slot { cursor: default; }
+/* با باز شدن یک جلد، شماره‌ها هم جابه‌جا می‌شن تا زیر جلد خودشون بمونن */
+.bluray-shelf:not(.shelf-focus-track) .shelf-slot-numbers span {
+  transition: flex-basis 0.45s cubic-bezier(0.22, 1, 0.36, 1), min-width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bluray-shelf:not(.shelf-focus-track) .bluray-shelf-row.has-open + .shelf-slot-numbers span:not(.is-open) {
+  flex-shrink: 1;
+  min-width: calc(var(--spine-w, calc(34px * var(--spine-scale, 1))) * 0.5);
+}
+.bluray-shelf:not(.shelf-focus-track) .shelf-slot-numbers span.is-open {
+  flex-basis: calc(430px * var(--spine-scale, 1));
+  color: #f0b93a;
+  font-weight: 700;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bluray-shelf:not(.shelf-focus-track) .shelf-slot-numbers span { transition: none; }
+}
 
 /* موبایل: هدر Shelves کم‌جا‌تر (توضیح زیر عنوان کل صفحه‌ی اول رو می‌گرفت) */
 @media (max-width: 700px) {
