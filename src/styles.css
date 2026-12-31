@@ -1343,6 +1343,12 @@ body.light .header {
   border-bottom: 1px solid var(--border);
 }
 
+/* نوار اسکرولِ پیش‌فرض تو تم تیره سفیده؛ scrollbar-color به بخش‌های داخلی هم ارث می‌رسه */
+.modal-cine, .edit-modal, .modal-stats, .header-menu-panel, .controls-filters, .grid-split-detail,
+.folder-nav-search-results, .title-suggest-list, .filter-menu-list, .film-selector-list, .location-title-list, .crash-details {
+  scrollbar-color: var(--border-strong) transparent;
+}
+
 /* ---------- Modal Cine (Exact Match to 7.png) ---------- */
 .modal-cine {
   position: relative;
