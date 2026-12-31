@@ -24,7 +24,7 @@ const FESTIVALS = [
   [/critics|national board|nbr/i, '#8fa3b8'],
 ]
 const awardColor = (label) => FESTIVALS.find(([re]) => re.test(label || ''))?.[1] || '#d4af37'
-const FIRST_AWARD_GROUPS = 5
+const FIRST_AWARD_GROUPS = 8
 // کارِ این جایزه‌ها موزیک‌ویدیو یا آلبومه، نه فیلمی که بشه سفارش داد (MTV Movie Awards مال فیلمه)
 const MUSIC_AWARD = /music video|video music|grammy|brit award/i
 
@@ -392,6 +392,102 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [personName])
 
+  const renderAwardList = (awards) => (
+    <ul className="person-award-list">
+      {awards.map((a, i) => (
+        <li key={`${a.label}-${a.year}-${i}`}>
+          <span className="person-award-cup" style={{ color: awardColor(a.label) }} aria-hidden="true">
+            <IconTrophy width={12} height={12} />
+          </span>
+          <span>
+            {a.label} {a.year && <b>{a.year}</b>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+
+  const renderFilmCard = (film, awards = null) => {
+    const { physical, digital } = copiesOf(film)
+    const drives = [...new Set(digital.flatMap((f) => [f.driveNumber, ...(f.itemType === 'series' && Array.isArray(f.seasonDrives) ? f.seasonDrives.map((d) => d.drive) : [])]).flatMap(parseDriveNumbers))]
+    return (
+    <div
+      key={film.id}
+      className={`person-film-card${physical ? '' : ' person-film-digital'}${awards ? ' person-award-card' : ''}`}
+    >
+    <button
+      type="button"
+      className="person-film-open"
+      onClick={() => {
+        onSelectFilm(physical || film)
+      }}
+    >
+      <div className="person-film-poster">
+        <img
+          src={proxyImg(film.poster)}
+          alt={film.title}
+          onError={(e) => {
+            e.currentTarget.style.display = 'none'
+          }}
+        />
+        <div className="person-poster-fallback">{film.title}</div>
+        {film.itemType === 'series' && <span className="person-series-badge">SERIES</span>}
+      </div>
+      <div className="person-film-meta">
+        <h4 className="person-film-title">{film.title}</h4>
+        <p className="person-film-year">
+          {film.year || '—'} · {(Array.isArray(film.genre) ? film.genre : (film.genre || '').split(',').map(g => g.trim()).filter(Boolean)).slice(0, 2).join(', ')}
+        </p>
+        <p className="person-film-copies">
+          {physical && <span className="is-bluray"><IconDisc width={11} height={11} /> Blu-ray</span>}
+          {digital.length > 0 && (
+            <span className="is-digital">
+              <IconHardDrive width={11} height={11} /> {drives.length === 0 ? 'Digital' : drives.length > 2 ? `${drives.length} drives` : `Drive ${drives.join(', ')}`}
+            </span>
+          )}
+        </p>
+      </div>
+    </button>
+    {awards && renderAwardList(awards)}
+    {needsBluray(film) && (
+      <RecommendationOrderButton title={film.title} year={film.year} director={film.director} source="Blu-ray upgrade" label="Order Blu-ray" />
+    )}
+    </div>
+    )
+  }
+
+  const awardGroups = directorExtras?.awards?.length ? groupAwards(directorExtras.awards) : []
+  const shownAwards = allAwards ? awardGroups : awardGroups.slice(0, FIRST_AWARD_GROUPS)
+  const renderAwardCard = (g) => {
+    if (!g.work) {
+      return (
+        <div key="career" className="person-film-card person-award-career">
+          <h4 className="person-film-title">Career honours</h4>
+          {renderAwardList(g.awards)}
+        </div>
+      )
+    }
+    const own = g.copies.find((f) => f.mediaType === 'digital') || g.copies[0]
+    if (own) return renderFilmCard(own, g.awards)
+    // فیلمی که نداری: مرز بنفش، پوستر به IMDb می‌ره
+    const poster = g.awards.find((a) => a.poster)?.poster || directorExtras.recommendations?.find((r) => normTitle(r.title) === g.key)?.poster
+    return (
+      <div key={g.key} className="person-film-card person-film-missing person-award-card">
+        <a className="person-film-open" href={imdbUrl({ title: g.work, year: g.awards[0].year })} target="_blank" rel="noopener noreferrer" title={`${g.work} on IMDb`}>
+          <div className="person-film-poster">
+            {poster && <img src={proxyImg(poster)} alt={g.work} loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
+            <div className="person-poster-fallback">{g.work}</div>
+          </div>
+          <div className="person-film-meta">
+            <h4 className="person-film-title">{g.work}</h4>
+          </div>
+        </a>
+        {renderAwardList(g.awards)}
+        {!g.awards.every((a) => MUSIC_AWARD.test(a.label)) && <RecommendationOrderButton title={g.work} director={personName} source="Director awards" />}
+      </div>
+    )
+  }
+
   return (
     <>
       <div className="modal-overlay" {...overlayHandlers}>
@@ -501,98 +597,22 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
               <p className="person-bio">{bio}</p>
             ) : null}
 
-            {(extrasLoading || directorExtras?.awards?.length > 0) && (
-              <div className="person-director-extras">
-                {extrasLoading && !directorExtras && (
-                  <p className="person-extras-loading">Loading awards…</p>
-                )}
-
-                {directorExtras?.awards?.length > 0 && (
-                  <div className="person-awards">
-                    <h4 className="person-extras-title">Awards ({directorExtras.awards.length})</h4>
-                    {(() => {
-                      const groups = groupAwards(directorExtras.awards)
-                      const shown = allAwards ? groups : groups.slice(0, FIRST_AWARD_GROUPS)
-                      return (
-                        <>
-                          <ul className="person-award-groups">
-                            {shown.map((g) => {
-                              const physical = g.copies.find((f) => f.mediaType !== 'digital')
-                              const digital = g.copies.find((f) => f.mediaType === 'digital')
-                              const own = physical || digital
-                              const poster = own?.poster || g.awards.find((a) => a.poster)?.poster || directorExtras.recommendations?.find((r) => normTitle(r.title) === g.key)?.poster
-                              const art = poster ? <img src={proxyImg(poster)} alt="" loading="lazy" /> : <IconTrophy width={24} height={24} />
-                              return (
-                                <li key={g.key || 'other'} className="person-award-group">
-                                  {own ? (
-                                    <button type="button" className="person-award-poster" onClick={() => onSelectFilm(own)} aria-label={`Open ${own.title}`}>
-                                      {art}
-                                    </button>
-                                  ) : g.work ? (
-                                    <a className="person-award-poster" href={imdbUrl({ title: g.work, year: g.awards[0].year })} target="_blank" rel="noopener noreferrer" aria-label={`${g.work} on IMDb`}>
-                                      {art}
-                                    </a>
-                                  ) : (
-                                    <span className="person-award-poster" aria-hidden="true">{art}</span>
-                                  )}
-                                  <div className="person-award-body">
-                                    <div className="person-award-head">
-                                      {!g.work ? (
-                                        <strong>Career honours</strong>
-                                      ) : own ? (
-                                        <strong>{g.work}</strong>
-                                      ) : (
-                                        // فیلمی که نداری — اسمش به IMDb لینک می‌شه
-                                        <a href={imdbUrl({ title: g.work, year: g.awards[0].year })} target="_blank" rel="noopener noreferrer" className="person-award-imdb-link">
-                                          {g.work}
-                                        </a>
-                                      )}
-                                      {physical && (
-                                        <button type="button" className="person-award-own is-bluray" title="Blu-ray in your archive" onClick={() => onSelectFilm(physical)}>
-                                          <IconDisc width={11} height={11} /> Blu-ray
-                                        </button>
-                                      )}
-                                      {digital && (
-                                        <button type="button" className="person-award-own is-digital" title="Digital copy in your archive" onClick={() => onSelectFilm(digital)}>
-                                          <IconHardDrive width={11} height={11} /> Digital
-                                        </button>
-                                      )}
-                                      {digital && needsBluray(digital) && (
-                                        <RecommendationOrderButton title={digital.title} year={digital.year} director={digital.director} source="Blu-ray upgrade" label="Order Blu-ray" />
-                                      )}
-                                      {g.work && !own && !g.awards.every((a) => MUSIC_AWARD.test(a.label)) && <RecommendationOrderButton title={g.work} director={personName} source="Director awards" />}
-                                    </div>
-                                    <ul className="person-award-list">
-                                      {g.awards.map((a, i) => (
-                                        <li key={`${a.label}-${a.year}-${i}`}>
-                                          <span className="person-award-cup" style={{ color: awardColor(a.label) }} aria-hidden="true">
-                                            <IconTrophy width={14} height={14} />
-                                          </span>
-                                          <span className="person-award-text">{a.label}</span>
-                                          <span className="person-award-year">{a.year || ''}</span>
-                                        </li>
-                                      ))}
-                                    </ul>
-                                  </div>
-                                </li>
-                              )
-                            })}
-                          </ul>
-                          {groups.length > shown.length && (
-                            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAllAwards(true)}>
-                              Show all {directorExtras.awards.length} awards
-                            </button>
-                          )}
-                        </>
-                      )
-                    })()}
-                  </div>
-                )}
-
-              </div>
-            )}
+            {extrasLoading && !directorExtras && <p className="person-extras-loading">Loading awards…</p>}
           </div>
         </div>
+
+        {/* جایزه‌ها با همون کارت‌های فیلم؛ جایزه‌های بدون فیلم مشخص یک کارت پهن آخر کارن */}
+        {awardGroups.length > 0 && (
+          <div className="person-films-section person-awards">
+            <h3 className="person-films-section-title">Awards ({directorExtras.awards.length})</h3>
+            <div className="person-films-grid">{shownAwards.map(renderAwardCard)}</div>
+            {awardGroups.length > shownAwards.length && (
+              <button type="button" className="btn btn-sm btn-ghost person-awards-more" onClick={() => setAllAwards(true)}>
+                Show all {directorExtras.awards.length} awards
+              </button>
+            )}
+          </div>
+        )}
 
         {/* پیشنهادها هم‌شکل کارت‌های آرشیو؛ مرز بنفش یعنی نداری */}
         {recommendations.length > 0 && (
@@ -631,54 +651,6 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
         )}
 
         {(() => {
-          const renderFilmCard = (film) => {
-            const { physical, digital } = copiesOf(film)
-            const drives = [...new Set(digital.flatMap((f) => [f.driveNumber, ...(f.itemType === 'series' && Array.isArray(f.seasonDrives) ? f.seasonDrives.map((d) => d.drive) : [])]).flatMap(parseDriveNumbers))]
-            return (
-            <div
-              key={film.id}
-              className={!physical ? 'person-film-card person-film-digital' : 'person-film-card'}
-            >
-            <button
-              type="button"
-              className="person-film-open"
-              onClick={() => {
-                onSelectFilm(physical || film)
-              }}
-            >
-              <div className="person-film-poster">
-                <img
-                  src={proxyImg(film.poster)}
-                  alt={film.title}
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none'
-                  }}
-                />
-                <div className="person-poster-fallback">{film.title}</div>
-                {film.itemType === 'series' && <span className="person-series-badge">SERIES</span>}
-              </div>
-              <div className="person-film-meta">
-                <h4 className="person-film-title">{film.title}</h4>
-                <p className="person-film-year">
-                  {film.year || '—'} · {(Array.isArray(film.genre) ? film.genre : (film.genre || '').split(',').map(g => g.trim()).filter(Boolean)).slice(0, 2).join(', ')}
-                </p>
-                <p className="person-film-copies">
-                  {physical && <span className="is-bluray"><IconDisc width={11} height={11} /> Blu-ray</span>}
-                  {digital.length > 0 && (
-                    <span className="is-digital">
-                      <IconHardDrive width={11} height={11} /> {drives.length === 0 ? 'Digital' : drives.length > 2 ? `${drives.length} drives` : `Drive ${drives.join(', ')}`}
-                    </span>
-                  )}
-                </p>
-              </div>
-            </button>
-            {needsBluray(film) && (
-              <RecommendationOrderButton title={film.title} year={film.year} director={film.director} source="Blu-ray upgrade" label="Order Blu-ray" />
-            )}
-            </div>
-            )
-          }
-
           if (matchingFilms.length === 0) {
             return (
               <div className="person-films-grid">
@@ -690,7 +662,7 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
           const seriesSection = seriesList.length > 0 && (
             <div className="person-films-section">
               <h3 className="person-films-section-title">Series</h3>
-              <div className="person-films-grid">{seriesList.map(renderFilmCard)}</div>
+              <div className="person-films-grid">{seriesList.map((f) => renderFilmCard(f))}</div>
             </div>
           )
 
@@ -700,7 +672,7 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
                 {filmList.length > 0 && (
                   <div className="person-films-section">
                     {(seriesList.length > 0 || recommendations.length > 0) && <h3 className="person-films-section-title">{recommendations.length > 0 ? 'Films in your archive' : 'Films'}</h3>}
-                    <div className="person-films-grid">{filmList.map(renderFilmCard)}</div>
+                    <div className="person-films-grid">{filmList.map((f) => renderFilmCard(f))}</div>
                   </div>
                 )}
                 {seriesSection}
@@ -714,31 +686,31 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
               {directedFilms.length > 0 && (
                 <div className="person-films-section">
                   <h3 className="person-films-section-title">As Director</h3>
-                  <div className="person-films-grid">{directedFilms.map(renderFilmCard)}</div>
+                  <div className="person-films-grid">{directedFilms.map((f) => renderFilmCard(f))}</div>
                 </div>
               )}
               {writtenFilms.length > 0 && (
                 <div className="person-films-section">
                   <h3 className="person-films-section-title">As Writer</h3>
-                  <div className="person-films-grid">{writtenFilms.map(renderFilmCard)}</div>
+                  <div className="person-films-grid">{writtenFilms.map((f) => renderFilmCard(f))}</div>
                 </div>
               )}
               {producedFilms.length > 0 && (
                 <div className="person-films-section">
                   <h3 className="person-films-section-title">As Producer</h3>
-                  <div className="person-films-grid">{producedFilms.map(renderFilmCard)}</div>
+                  <div className="person-films-grid">{producedFilms.map((f) => renderFilmCard(f))}</div>
                 </div>
               )}
               {actedFilms.length > 0 && (
                 <div className="person-films-section">
                   <h3 className="person-films-section-title">As Actor</h3>
-                  <div className="person-films-grid">{actedFilms.map(renderFilmCard)}</div>
+                  <div className="person-films-grid">{actedFilms.map((f) => renderFilmCard(f))}</div>
                 </div>
               )}
               {otherRoleFilms.length > 0 && (
                 <div className="person-films-section">
                   <h3 className="person-films-section-title">Other Credits</h3>
-                  <div className="person-films-grid">{otherRoleFilms.map(renderFilmCard)}</div>
+                  <div className="person-films-grid">{otherRoleFilms.map((f) => renderFilmCard(f))}</div>
                 </div>
               )}
               {seriesSection}

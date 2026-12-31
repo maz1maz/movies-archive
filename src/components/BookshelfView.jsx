@@ -45,7 +45,7 @@ function queuePrefetch(url) {
 // نمای «Wall» داخل صفحه‌ی Shelves (LocationBrowserModal): همه‌ی بخش‌های قفسه‌دار
 // پشت سر هم، فقط برای دیدن. پر/خالی کردن بخش‌ها تو نمای Section انجام می‌شه.
 // closet خالی یعنی همه‌ی کمدها؛ کلیک روی تیتر هر بخش onPickSection رو صدا می‌زنه.
-export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, closet: closetFilter = '', onPickSection, onPickCloset, capacityFor, focusRow = '', wallMode = 'spines' }) {
+export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, closet: closetFilter = '', onPickSection, onPickCloset, capacityFor, focusRow = '', focusShelf = '', onBack, wallMode = 'spines' }) {
   const [shelfTheme, setShelfTheme] = useShelfTheme()
   const [shelfScale, setShelfScale] = useShelfZoom(BASE_ZOOM)
   const [spineWidth, setSpineWidth] = useState(null)
@@ -96,7 +96,7 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
     // بخشی از قفسه رندر نشده (مثلاً فیلتر رو یه کلوزتِ خالی بود)، shelfWidthRef
     // هنوز به هیچی وصل نیست؛ با تغییر این‌ها، وقتی بالاخره محتوا ظاهر شد،
     // این افکت دوباره تلاش می‌کنه وصل بشه.
-  }, [shelfScale, closetFilter, searchQuery, films, wallMode])
+  }, [shelfScale, closetFilter, searchQuery, films, wallMode, focusRow, focusShelf])
 
   const [shelfMessage, setShelfMessage] = useState(null)
   const [colorAnalysisRunning, setColorAnalysisRunning] = useState(false)
@@ -188,7 +188,13 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
     // فیلم‌های بی‌آدرس تو لیست موجودیِ نمای Section هستن، نه روی دیوار
     let base = physicalFilms.filter((f) => f.closet)
     if (closetFilter) {
-      base = base.filter((f) => String(f.closet || '') === closetFilter)
+      // ردیف و بخش انتخاب‌شده‌ی بالای صفحه هم اعمال می‌شن تا شمارش با قفسه یکی باشه
+      base = base.filter(
+        (f) =>
+          String(f.closet || '') === closetFilter &&
+          (!focusRow || String(f.row || '1') === focusRow) &&
+          (!focusShelf || String(f.shelf || '1') === focusShelf)
+      )
     }
     if (!q) return base
     return base.filter(
@@ -197,7 +203,7 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
         String(f.director || '').toLowerCase().includes(q) ||
         String(f.year || '').includes(q)
     )
-  }, [physicalFilms, closetFilter, searchQuery])
+  }, [physicalFilms, closetFilter, focusRow, focusShelf, searchQuery])
 
   const shelfSections = useMemo(() => {
     const map = {}
@@ -218,11 +224,9 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
       map[key].films.push(f)
     }
     const n = (v) => Number(v) || 0
-    // ردیف انتخاب‌شده بالای صفحه: فقط بخش‌های همون ردیف نشون داده می‌شه
     return Object.values(map)
-      .filter((sec) => !focusRow || !closetFilter || sec.row === String(focusRow))
       .sort((a, b) => n(a.closet) - n(b.closet) || n(a.row) - n(b.row) || n(a.shelf) - n(b.shelf))
-  }, [filteredFilms, focusRow, closetFilter])
+  }, [filteredFilms])
 
   // هر بخش قفسه فقط وقتی تازه داره وارد نمای صفحه می‌شه (با یه فاصله‌ی جلوتر
   // -- rootMargin) پوسترهاش رو پیش‌بارگذاری می‌کنه؛ تا وقتی کاربر واقعاً به
@@ -260,13 +264,14 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
   return (
     <div className="shelf-wall">
       <div className="shelf-wall-toolbar">
-        {closetFilter && onPickCloset && (
-          <button type="button" className="shelf-back-btn" onClick={() => onPickCloset('')}>
-            ← All closets
+        {/* یک پله برمی‌گرده: بخش ← ردیف ← کمد ← همه. روی گوشی دکمه‌های انتخاب بالا دیده نمی‌شن */}
+        {closetFilter && onBack && (
+          <button type="button" className="shelf-back-btn" onClick={onBack}>
+            ← {focusShelf ? `All of C${closetFilter} · R${focusRow}` : focusRow ? `All of C${closetFilter}` : 'All closets'}
           </button>
         )}
         <span className="shelf-wall-count">
-          {filteredFilms.length} titles · {totalCopies} copies{closetFilter ? ` in Closet ${closetFilter}` : ' on shelves'}
+          {filteredFilms.length} titles · {totalCopies} copies{closetFilter ? ` in C${closetFilter}${focusRow ? ` · R${focusRow}` : ''}${focusShelf ? ` · S${focusShelf}` : ''}` : ' on shelves'}
         </span>
         {colorAnalysisRunning ? (
           <span className="shelf-wall-colors">
@@ -413,7 +418,9 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
                 const closetCopies = secs.reduce((n, sec) => n + copiesOf(sec), 0)
                 // ظرفیت کل کمد: ۱۰ ردیف × بخش‌های همون کمد (C5–C8 فقط S1/S2)
                 const closetShelves = sectionNumsFor(closetId)
-                const closetCap = 10 * closetShelves.reduce((n, sh) => n + capOf(sh), 0)
+                // با انتخاب ردیف یا بخش، ظرفیت هم فقط مال همون‌هاست
+                const shownShelves = closetShelves.filter((sh) => !focusShelf || sh === focusShelf)
+                const closetCap = (focusRow ? 1 : 10) * shownShelves.reduce((n, sh) => n + capOf(sh), 0)
                 const firstFilm = secs[0].films[0]
                 const lastSec = secs[secs.length - 1]
                 const lastFilm = lastSec.films[lastSec.films.length - 1]
@@ -446,7 +453,7 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
                       {rowsUsed.map((r) => (
                         <div className="shelf-card-row" key={r} style={{ gridTemplateColumns: `36px repeat(${closetShelves.length}, minmax(0, 1fr))` }}>
                           <span className="shelf-card-row-label">R{r}</span>
-                          {closetShelves.map((sh) => {
+                          {shownShelves.map((sh) => {
                             const sec = secAt(r, sh)
                             if (!sec) {
                               // موقع جست‌وجو، بخش بدون نتیجه خالی نیست — فقط جاش رو نگه می‌داریم

@@ -568,16 +568,21 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
     if (shown < a.height * 0.6) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [shelfEl, windowOnShelf?.center, windowOnShelf?.open.size, viewWidth, focusScale, spineWidth])
 
+  // کلیک دوباره روی دکمه‌ی روشن خاموشش می‌کنه؛ با عوض شدن کمد یا ردیف، انتخاب‌های
+  // پایین‌تر می‌مونن، مگر بخشی که کمد تازه نداره (C5–C8 بخش ۳ ندارن)
   const selectCloset = (v) => {
-    setCloset(v)
-    setRow('')
-    setShelf('')
+    const next = v === closet ? '' : v
+    setCloset(next)
+    if (!next) setRow('')
+    if (!next || !sectionNumsFor(next).includes(shelf)) setShelf('')
   }
   const selectRow = (v) => {
-    setRow(v)
-    setShelf('')
+    const next = v === row ? '' : v
+    setRow(next)
+    if (!next) setShelf('')
   }
-  const selectShelf = (v) => setShelf(v)
+  const selectShelf = (v) => setShelf(v === shelf ? '' : v)
+  const picked = [closet && `C${closet}`, row && `R${row}`, shelf && `S${shelf}`].filter(Boolean).join(' · ')
 
   // ---- پر کردن بخش با «حرف + تعداد»: از اولین فیلم بی‌آدرس با این حرف،
   // به ترتیب الفبا، تا «تعداد» نسخه. بعد از هر بار پر کردن، خودش می‌ره بخش
@@ -1106,6 +1111,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                       (c === closet ? 'location-chip location-chip-active' : 'location-chip') +
                       (n === 0 ? ' location-chip-empty' : '')
                     }
+                    aria-pressed={c === closet}
                     onClick={() => selectCloset(c)}
                   >
                     C{c} <span className="location-chip-count">{n}</span>
@@ -1129,6 +1135,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                       (closet ? '' : ' location-chip-disabled')
                     }
                     disabled={!closet}
+                    aria-pressed={r === row}
                     onClick={() => selectRow(r)}
                   >
                     R{r} <span className="location-chip-count">{n}</span>
@@ -1152,6 +1159,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                       (row ? '' : ' location-chip-disabled')
                     }
                     disabled={!row}
+                    aria-pressed={s.num === shelf}
                     onClick={() => selectShelf(s.num)}
                   >
                     S{s.num} <span className="location-chip-count">{n}</span>
@@ -1164,7 +1172,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
 
         {/* همه‌ی دکمه‌ها کنار هم: یکی از Section/Wall و یکی از Cards/Spines/List روشنه */}
         <div className="shelves-view-switch">
-          {[['section', 'Section'], ['wall', mobile ? 'Wall' : `Wall · ${closet ? `C${closet}` : 'all closets'}`]].map(([v, label]) => (
+          {[['section', 'Section'], ['wall', mobile ? 'Wall' : `Wall · ${picked || 'all closets'}`]].map(([v, label]) => (
             <button key={v} type="button" className={shelvesView === v ? 'active' : ''} aria-pressed={shelvesView === v} onClick={() => setShelvesView(v)}>
               {label}
             </button>
@@ -1192,6 +1200,8 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
               onFilmsChanged={onFilmsChanged}
               closet={closet}
               focusRow={row}
+              focusShelf={shelf}
+              onBack={() => (shelf ? setShelf('') : row ? setRow('') : setCloset(''))}
               capacityFor={(c, sh) => sectionCapacity(c, sh)}
               onPickCloset={(c) => {
                 setCloset(c)

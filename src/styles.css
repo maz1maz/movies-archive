@@ -11149,79 +11149,18 @@ body.light .marquee-band::after {
   opacity: 0;
 }
 
-/* جوایز هنرمند: هر فیلم یک کارت با پوستر، و جایزه‌هاش زیر هم */
-.person-award-groups, .person-award-list { list-style: none; margin: 0; padding: 0; }
-.person-award-groups { display: grid; gap: 10px; margin-bottom: 10px; text-align: start; }
-.person-award-group {
-  display: flex;
-  gap: 14px;
-  padding: 10px;
-  border: 1px solid color-mix(in srgb, #d4af37 26%, var(--border));
-  border-radius: 10px;
-  background: linear-gradient(100deg, color-mix(in srgb, #d4af37 9%, var(--surface-2)), var(--surface-2) 55%);
-}
-.person-award-poster {
-  flex: none;
-  display: grid;
-  place-items: center;
-  align-self: flex-start;
-  width: 72px;
-  height: 108px;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  border-radius: 7px;
-  background: color-mix(in srgb, #d4af37 12%, var(--surface-3));
-  color: #d4af37;
-}
-:is(button, a).person-award-poster { cursor: pointer; transition: box-shadow 0.15s; }
-:is(button, a).person-award-poster:is(:hover, :focus-visible) { box-shadow: 0 0 0 2px #d4af37; }
-.person-award-poster img { width: 100%; height: 100%; object-fit: cover; }
-.person-award-body { flex: 1; min-width: 0; }
-.person-award-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 6px; font-size: 15px; line-height: 1.35; color: var(--text); }
-.person-award-head .person-award-own, .person-award-head .person-recommendation-order { margin: 0; }
-.person-award-head .person-award-imdb-link { font-weight: 700; }
-.person-award-list li {
-  display: grid;
-  grid-template-columns: 14px 1fr auto;
-  gap: 9px;
-  padding: 4px 0;
-  font-size: 13px;
-  line-height: 1.4;
-}
+/* جوایز هنرمند: همون کارت فیلم، با جایزه‌ها زیر اسمش */
+.person-award-list { list-style: none; margin: 0; padding: 0 10px 10px; display: grid; gap: 6px; font-size: 11.5px; line-height: 1.4; color: var(--text); text-align: start; }
+.person-award-list li { display: grid; grid-template-columns: 12px 1fr; gap: 7px; }
+.person-award-list b { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.person-film-missing .person-award-list { padding-top: 4px; }
 .person-award-cup { display: grid; height: 1.4em; place-items: center; }
-.person-award-text { color: var(--text); }
-.person-award-year { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
-@media (max-width: 600px) {
-  .person-award-group { gap: 11px; }
-  .person-award-poster { width: 56px; height: 84px; }
-}
-.person-award-poster:not(:has(img)) { height: 56px; } /* فیلمی که نداری پوستر نداره؛ کارتش کوتاه بمونه */
-.person-award-own {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-inline-start: 8px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  border: 1px solid currentColor;
-  background: transparent;
-  font: inherit;
-  font-style: normal;
-  font-size: 10.5px;
-  font-weight: 700;
-  vertical-align: middle;
-  cursor: pointer;
-}
-.person-award-own.is-bluray {
-  color: #d4af37;
-}
-.person-award-own.is-digital {
-  color: #4ea1ff;
-}
-.person-award-own:hover {
-  background: color-mix(in srgb, currentColor 15%, transparent);
-}
+/* کل کارت، از جمله روی متن جایزه‌ها، فیلم رو باز می‌کنه */
+.person-award-card .person-film-open::before { content: ''; position: absolute; inset: 0; z-index: 1; }
+.person-award-career { grid-column: 1 / -1; padding: 12px; cursor: default; }
+.person-award-career:hover { transform: none; }
+.person-award-career .person-award-list { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); padding: 10px 0 0; }
+.person-awards-more { margin-top: 12px; }
 .crew-avatar {
   width: 26px;
   height: 26px;
@@ -12036,10 +11975,6 @@ a.cine-related-title:hover {
   .bluray-case.is-open .case-expand-poster {
     transform: none;
   }
-}
-.person-award-imdb-link {
-  color: inherit;
-  text-decoration: underline dotted;
 }
 
 /* ---------- جلدها شبیه نمونه‌ی «Physical Filmshelf» ----------
