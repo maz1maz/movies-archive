@@ -11697,15 +11697,11 @@ a.cine-related-title:hover {
 }
 
 /* صفحه‌ی Shelves: سوییچ نمای Section / Wall */
-.shelves-view-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 12px 28px 0;
-}
 .shelves-view-switch {
   display: inline-flex;
+  align-self: flex-start;
   gap: 2px;
+  margin: 12px 28px 8px;
   padding: 3px;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
@@ -11722,6 +11718,74 @@ a.cine-related-title:hover {
   font-weight: 700;
   cursor: pointer;
 }
+.shelves-view-switch button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.shelves-view-sep {
+  width: 1px;
+  margin: 5px 6px;
+  background: var(--border-strong);
+}
+/* نمای Cards یک بخش: پوسترها به ترتیب قفسه با شماره‌ی جایگاه */
+.shelf-poster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 18px 14px;
+}
+.shelf-poster {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.shelf-poster-img {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  aspect-ratio: 2 / 3;
+  margin-bottom: 4px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+.shelf-poster-img img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.shelf-poster-img b {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 11px;
+}
+.shelf-poster:hover .shelf-poster-img,
+.shelf-poster:focus-visible .shelf-poster-img { border-color: var(--accent); }
+.shelf-poster strong {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shelf-poster small { color: var(--muted); font-size: 12px; }
 .shelves-view-switch button.active {
   background: var(--accent);
   color: #1a1206;
@@ -12526,9 +12590,7 @@ a.cine-collection-poster-btn {
   }
   .shelf-browser .shelf-print-tools .shelf-back-btn { padding: 5px; font-size: 12px; }
   .shelf-browser .shelf-print-tools svg { display: none; }
-  .shelf-browser .shelves-view-bar { margin: 10px 14px 0; gap: 8px; }
-  .shelf-browser .shelves-view-bar > * { flex: 1 1 0; min-width: 0; }
-  .shelf-browser .shelves-view-switch { display: flex; }
+  .shelf-browser .shelves-view-switch { align-self: stretch; margin: 10px 14px 0; }
   .shelf-browser .shelves-view-switch button { flex: 1; min-height: 36px; padding: 4px; }
   .shelf-browser .location-browser-body {
     padding: 14px 14px calc(24px + env(safe-area-inset-bottom));
