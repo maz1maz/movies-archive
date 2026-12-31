@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { getSpineColor } from '../utils/shelfDisplay.js'
 import { proxyImg } from '../utils/proxyImg.js'
 import { alphabetRange } from '../utils/shelfRange.js'
@@ -45,7 +46,7 @@ function queuePrefetch(url) {
 // نمای «Wall» داخل صفحه‌ی Shelves (LocationBrowserModal): همه‌ی بخش‌های قفسه‌دار
 // پشت سر هم، فقط برای دیدن. پر/خالی کردن بخش‌ها تو نمای Section انجام می‌شه.
 // closet خالی یعنی همه‌ی کمدها؛ کلیک روی تیتر هر بخش onPickSection رو صدا می‌زنه.
-export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, closet: closetFilter = '', onPickSection, onPickCloset, capacityFor, focusRow = '' }) {
+export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, closet: closetFilter = '', onPickSection, onPickCloset, capacityFor, focusRow = '', modeSlot = null }) {
   const [shelfTheme, setShelfTheme] = useShelfTheme()
   // «spines» = قفسه‌ها با جلدها، «cards» = هر بخش یه کارت کوچیک (بازه‌ی الفبا + پر بودن)
   const [wallMode, setWallMode] = useState(() => {
@@ -301,7 +302,8 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
         {shelfMessage && (
           <span style={{ fontSize: '12.5px', color: shelfMessage.type === 'error' ? '#d97066' : '#4caf50' }}>{shelfMessage.text}</span>
         )}
-        <div className="shelves-view-switch shelf-wall-mode">
+        {modeSlot && createPortal(
+        <div className="shelves-view-switch">
           <button type="button" className={wallMode === 'cards' ? 'active' : ''} onClick={() => setWallMode('cards')}>
             Cards
           </button>
@@ -309,6 +311,7 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
             Spines
           </button>
         </div>
+        , modeSlot)}
             <div style={{ marginInlineStart: 'auto', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               <input
                 type="text"

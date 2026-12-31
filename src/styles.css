@@ -11697,11 +11697,15 @@ a.cine-related-title:hover {
 }
 
 /* صفحه‌ی Shelves: سوییچ نمای Section / Wall */
+.shelves-view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 28px 0;
+}
 .shelves-view-switch {
   display: inline-flex;
-  align-self: flex-start;
   gap: 2px;
-  margin: 12px 28px 0;
   padding: 3px;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
@@ -11757,9 +11761,6 @@ a.cine-related-title:hover {
 }
 
 /* Wall · Cards: هر بخش یه کارت */
-.shelf-wall-mode {
-  margin: 0 0 0 auto;
-}
 .shelf-card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
@@ -12525,7 +12526,9 @@ a.cine-collection-poster-btn {
   }
   .shelf-browser .shelf-print-tools .shelf-back-btn { padding: 5px; font-size: 12px; }
   .shelf-browser .shelf-print-tools svg { display: none; }
-  .shelf-browser .shelves-view-switch { align-self: stretch; margin: 10px 14px 0; }
+  .shelf-browser .shelves-view-bar { margin: 10px 14px 0; gap: 8px; }
+  .shelf-browser .shelves-view-bar > * { flex: 1 1 0; min-width: 0; }
+  .shelf-browser .shelves-view-switch { display: flex; }
   .shelf-browser .shelves-view-switch button { flex: 1; min-height: 36px; padding: 4px; }
   .shelf-browser .location-browser-body {
     padding: 14px 14px calc(24px + env(safe-area-inset-bottom));
