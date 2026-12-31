@@ -3577,6 +3577,7 @@ async function handleFetch(request, env, ctx, viewer = null) {
           .prepare(
             `SELECT id, title, copies FROM films
              WHERE mediaType != 'digital'
+               AND COALESCE(itemType, '') != 'series' -- سریال‌ها جای جدا دارن
                AND (closet IS NULL OR closet = '')`
           )
           .all()

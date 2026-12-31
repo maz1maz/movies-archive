@@ -61,3 +61,6 @@ export function slotLabel(slot) {
   if (!slot) return ''
   return slot.start === slot.end ? String(slot.start) : `${slot.start}–${slot.end}`
 }
+
+// سریال‌های بلوری با فیلم‌ها یک‌جا نیستن: فقط اگه خودِ کاربر بهشون کمد داده باشه تو قفسه‌ها میان
+export const belongsOnShelves = (f) => f.mediaType !== 'digital' && (f.itemType !== 'series' || !!f.closet)
