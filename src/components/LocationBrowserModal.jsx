@@ -3,7 +3,7 @@ import { readPage } from '../utils/readArchive.js'
 import MobileShelf from './MobileShelf.jsx'
 import { shelfWindow } from '../utils/shelfWindow.js'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { sortKey, compareTitles } from '../utils/shelfOrder.js'
+import { sortKey, compareTitles, belongsOnShelves } from '../utils/shelfOrder.js'
 import { sectionCapacity, sectionNumsFor, ENFORCE_SECTION_CAPACITY } from '../utils/sectionCapacity.js'
 import { IconClose, IconPin, IconFilm, IconBookshelf, IconPrinter, IconDownload, IconArchive } from './icons.jsx'
 import { getSpineColor, getEditionBadge, getStudioBadgeText } from '../utils/shelfDisplay.js'
@@ -160,9 +160,10 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
     }
   }, [onClose])
 
-  // همه فیلم‌های فیزیکی (بلوری) — برای لیست انتخاب
+  // همه فیلم‌های فیزیکی (بلوری) — برای لیست انتخاب. سریال‌ها جای جدا دارن و
+  // «بی‌جا» حساب نمی‌شن
   const physicalAll = useMemo(
-    () => films.filter((f) => f.mediaType !== 'digital'),
+    () => films.filter(belongsOnShelves),
     [films]
   )
   // فقط فیلم‌هایی که مکان دارند — برای شمارش و نقشه‌ی کمد. «مکان» یعنی کمد

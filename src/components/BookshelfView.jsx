@@ -4,7 +4,7 @@ import { proxyImg } from '../utils/proxyImg.js'
 import { alphabetRange } from '../utils/shelfRange.js'
 import { useShelfZoom, useShelfTheme, MIN_SHELF_ZOOM, MAX_SHELF_ZOOM } from '../hooks/useShelfZoom.js'
 import SpineCase from './SpineCase.jsx'
-import { compareTitles } from '../utils/shelfOrder.js'
+import { compareTitles, belongsOnShelves } from '../utils/shelfOrder.js'
 import { sectionNumsFor } from '../utils/sectionCapacity.js'
 import { openSlot, useShelfHover } from '../hooks/useShelfHover.js'
 
@@ -192,8 +192,7 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
 
   const physicalFilms = useMemo(() => {
     return films
-      .filter((f) => f.mediaType !== 'digital')
-      .slice()
+      .filter(belongsOnShelves)
       .sort(compareTitles)
   }, [films])
 
