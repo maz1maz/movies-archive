@@ -3865,11 +3865,16 @@ body.light .header {
   gap: 20px;
   color: var(--text);
 }
-.modal-person > .modal-close {
+.person-close-bar {
   position: sticky;
-  top: 0;
-  align-self: flex-end;
+  top: -24px; /* هم‌اندازه‌ی padding پنجره */
   z-index: 5;
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  margin: -24px -24px -20px;
+  padding: 10px 14px 8px;
+  background: var(--surface);
 }
 .person-header {
   display: flex;
@@ -4039,18 +4044,6 @@ body.light .header {
 }
 .person-recommendation-ratings .badge-letterboxd {
   color: #00e054;
-}
-/* پیشنهادهای پنجره‌ی هنرمند: پوستر بزرگ (همین کلاس‌ها در اخبار سینما کوچک می‌مونن) */
-.person-recommendations .person-recommendation-item { padding: 10px; gap: 12px; }
-.person-recommendations .person-recommendation-link { gap: 14px; }
-.person-recommendations .person-recommendation-poster { width: 96px; height: 144px; border-radius: 7px; }
-.person-recommendations .person-recommendation-info { gap: 6px; text-align: start; }
-.person-recommendations .person-recommendation-title { font-size: 15px; line-height: 1.35; }
-.person-recommendations .person-recommendation-ratings { flex-wrap: wrap; font-size: 13px; }
-@media (max-width: 600px) {
-  .person-recommendations .person-recommendation-item { flex-wrap: wrap; }
-  .person-recommendations .person-recommendation-link { flex: 1 0 100%; }
-  .person-recommendations .person-recommendation-poster { width: 80px; height: 120px; }
 }
 .person-avatar-deceased .person-avatar-photo {
   filter: grayscale(1) contrast(1.05);
@@ -4617,17 +4610,12 @@ body.light .header {
 /* اسم فیلم فقط وقتی پوستر باز نشده دیده بشه، نه روی خود پوستر */
 img:not([style*="display: none"]) + .person-poster-fallback,
 img:not([style*="display: none"]) + .cine-poster-fallback { display: none; }
-.person-location-badge {
-  position: absolute;
-  bottom: 6px;
-  right: 6px;
-  background: rgba(0, 0, 0, 0.85);
-  color: var(--accent);
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 10px;
-  font-weight: 700;
-}
+.person-film-copies { display: flex; flex-wrap: wrap; gap: 3px 9px; margin: 3px 0 0; font-size: 11px; font-weight: 700; }
+.person-film-copies span { display: inline-flex; align-items: center; gap: 4px; }
+.person-film-copies .is-bluray { color: #d4af37; }
+.person-film-copies .is-digital { color: #4ea1ff; }
+body.light .person-film-copies .is-bluray { color: #8a6a10; }
+body.light .person-film-copies .is-digital { color: #1f6fc4; }
 .person-series-badge {
   position: absolute;
   top: 6px;
@@ -10823,6 +10811,20 @@ html:has(.modal-overlay) {
 .person-film-digital:hover {
   border-color: #3f8de0;
 }
+.person-film-missing {
+  --card-glow-color: #9d5cf5;
+  border-color: color-mix(in srgb, #9d5cf5 55%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, #9d5cf5 18%, transparent);
+}
+.person-film-missing:hover { border-color: #9d5cf5; }
+.person-film-missing .person-film-open { color: inherit; text-decoration: none; }
+.person-film-missing .person-film-meta { padding-bottom: 2px; }
+.person-film-ratings { position: relative; z-index: 4; display: flex; flex-wrap: wrap; gap: 3px 9px; margin: 0; padding: 0 10px 9px; font-size: 11px; font-weight: 700; }
+.person-film-ratings .badge-imdb { color: #f5c518; }
+.person-film-ratings a { color: #00c94b; text-decoration: none; }
+.person-film-ratings a:hover { text-decoration: underline; }
+body.light .person-film-ratings .badge-imdb { color: #8a6a10; }
+body.light .person-film-ratings a { color: #0a7a35; }
 .person-film-card::after {
   content: '';
   position: absolute;
@@ -11171,7 +11173,8 @@ body.light .marquee-band::after {
   background: color-mix(in srgb, #d4af37 12%, var(--surface-3));
   color: #d4af37;
 }
-button.person-award-poster { cursor: pointer; }
+:is(button, a).person-award-poster { cursor: pointer; transition: box-shadow 0.15s; }
+:is(button, a).person-award-poster:is(:hover, :focus-visible) { box-shadow: 0 0 0 2px #d4af37; }
 .person-award-poster img { width: 100%; height: 100%; object-fit: cover; }
 .person-award-body { flex: 1; min-width: 0; }
 .person-award-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 6px; font-size: 15px; line-height: 1.35; color: var(--text); }

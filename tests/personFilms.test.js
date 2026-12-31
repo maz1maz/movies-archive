@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { countLabel, personRecords, uniqueFilms } from '../src/utils/personFilms.js'
+import { copyFinder, countLabel, personRecords, uniqueFilms } from '../src/utils/personFilms.js'
 
 const film = (id, title, year, more = {}) => ({ id, title, year, cast: ['A', 'B', 'C'], mediaType: 'physical', ...more })
 const films = [
@@ -30,4 +30,17 @@ test('سریال با قسمت کوتاه حذف نمی‌شود و جدا شم�
   const found = personRecords(list, 'Z', null)
   assert.equal(found.length, 2)
   assert.equal(countLabel(found), '1 film · 1 series')
+})
+
+test('کارت جای نسخه‌ی بلوری را پیدا می‌کند حتی وقتی نماینده دیجیتال است', () => {
+  const list = [
+    film(1, 'Birth', 2004, { mediaType: 'digital' }),
+    film(2, 'Birth', 2004),
+    film(3, 'Birth', 2004, { closet: '6' }),
+    film(4, 'Only Digital', 2005, { mediaType: 'digital' }),
+  ]
+  const copies = copyFinder(list)
+  assert.equal(copies(list[0]).physical.id, 3)
+  assert.deepEqual(copies(list[0]).digital.map((f) => f.id), [1])
+  assert.equal(copies(list[3]).physical, null)
 })

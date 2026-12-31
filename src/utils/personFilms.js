@@ -60,6 +60,24 @@ export function uniqueFilms(records) {
   return out
 }
 
+// نسخه‌های هر فیلم در آرشیو. کارت از روی این‌ها می‌گه بلوری داری یا دیجیتال،
+// و نسخه‌ی بلوری رو باز می‌کنه؛ قبلاً فقط نماینده (دیجیتال) دیده می‌شد.
+export function copyFinder(films) {
+  const byKey = new Map()
+  for (const f of films) {
+    for (const k of filmKeys(f)) {
+      if (!byKey.has(k)) byKey.set(k, [])
+      byKey.get(k).push(f)
+    }
+  }
+  const hasShelf = (f) => Boolean(f.closet || f.shelf || f.row)
+  return (film) => {
+    const all = [...new Set([film, ...filmKeys(film).flatMap((k) => byKey.get(k) || [])])]
+    const physical = all.filter((f) => f.mediaType !== 'digital')
+    return { physical: physical.find(hasShelf) || physical[0] || null, digital: all.filter((f) => f.mediaType === 'digital') }
+  }
+}
+
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 // «30 films · 5 series»
 export function countLabel(films) {
