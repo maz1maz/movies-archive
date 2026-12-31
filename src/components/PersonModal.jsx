@@ -7,7 +7,8 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { useOverlayClose } from '../hooks/useOverlayClose.js'
 import { imdbUrl, imdbPersonUrl } from '../utils/imdbLink.js'
 import { buildSlotIndex, slotLabel } from '../utils/shelfOrder.js'
-import { countLabel, filmKeys, normTitle, personRecords, titleIndex, uniqueFilms } from '../utils/personFilms.js'
+import { copyFinder, countLabel, filmKeys, normTitle, personRecords, titleIndex, uniqueFilms } from '../utils/personFilms.js'
+import { parseDriveNumbers } from '../utils/driveDisplay.js'
 
 // رنگ جامِ هر جایزه از روی اسمش
 const FESTIVALS = [
@@ -25,6 +26,8 @@ const FESTIVALS = [
 ]
 const awardColor = (label) => FESTIVALS.find(([re]) => re.test(label || ''))?.[1] || '#d4af37'
 const FIRST_AWARD_GROUPS = 5
+// کارِ این جایزه‌ها موزیک‌ویدیو یا آلبومه، نه فیلمی که بشه سفارش داد (MTV Movie Awards مال فیلمه)
+const MUSIC_AWARD = /music video|video music|grammy|brit award/i
 
 function RecommendationOrderButton({ title, year, director, source = 'Director recommendations', label = 'Order' }) {
   const { isViewer } = useAuth()
@@ -171,12 +174,8 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
   const matchingFilmsRaw = useMemo(() => personRecords(known, personName, credits, knownIndex), [known, personName, credits, knownIndex])
 
   // نسخه‌ی بلوری هم داری؟ (برای دکمه‌ی سفارش روی فیلم‌هایی که فقط دیجیتالن)
-  const blurayKeys = useMemo(() => {
-    const keys = new Set()
-    for (const f of known) if (f.mediaType !== 'digital') for (const k of filmKeys(f)) keys.add(k)
-    return keys
-  }, [known])
-  const needsBluray = (f) => f.mediaType === 'digital' && !filmKeys(f).some((k) => blurayKeys.has(k))
+  const copiesOf = useMemo(() => copyFinder(known), [known])
+  const needsBluray = (f) => f.mediaType === 'digital' && !copiesOf(f).physical
 
   // بلوری و دیجیتال یک فیلم یک کارت دارن
   const dedupedFilms = useMemo(() => uniqueFilms(matchingFilmsRaw), [matchingFilmsRaw])
@@ -375,6 +374,7 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
   const [directorExtras, setDirectorExtras] = useState(null)
   const [extrasLoading, setExtrasLoading] = useState(false)
   const [allAwards, setAllAwards] = useState(false)
+  const recommendations = (isDirector && directorExtras?.recommendations) || []
   useEffect(() => {
     setDirectorExtras(null)
     setAllAwards(false)
@@ -400,9 +400,12 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
     <>
       <div className="modal-overlay" {...overlayHandlers}>
       <div className="modal modal-person" onClick={(e) => e.stopPropagation()}>
-        <button className="modal-close cine-close" onClick={onClose} aria-label="Close">
-          <IconClose width={14} height={14} />
-        </button>
+        {/* نوار بالا هنگام اسکرول می‌مونه تا دکمه‌ی بستن روی متن نیفته */}
+        <div className="person-close-bar">
+          <button className="modal-close cine-close" onClick={onClose} aria-label="Close">
+            <IconClose width={14} height={14} />
+          </button>
+        </div>
 
         <div className="person-header">
           <div
@@ -502,7 +505,7 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
               <p className="person-bio">{bio}</p>
             ) : null}
 
-            {(extrasLoading || directorExtras?.awards?.length > 0 || (isDirector && directorExtras?.recommendations?.length > 0)) && (
+            {(extrasLoading || directorExtras?.awards?.length > 0) && (
               <div className="person-director-extras">
                 {extrasLoading && !directorExtras && (
                   <p className="person-extras-loading">Loading awards…</p>
@@ -557,7 +560,7 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
                                       {digital && needsBluray(digital) && (
                                         <RecommendationOrderButton title={digital.title} year={digital.year} director={digital.director} source="Blu-ray upgrade" label="Order Blu-ray" />
                                       )}
-                                      {g.work && !own && <RecommendationOrderButton title={g.work} director={personName} source="Director awards" />}
+                                      {g.work && !own && !g.awards.every((a) => MUSIC_AWARD.test(a.label)) && <RecommendationOrderButton title={g.work} director={personName} source="Director awards" />}
                                     </div>
                                     <ul className="person-award-list">
                                       {g.awards.map((a, i) => (
@@ -586,66 +589,61 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
                   </div>
                 )}
 
-            {isDirector && directorExtras?.recommendations?.length > 0 && (
-                  <div className="person-recommendations">
-                    <h4 className="person-extras-title">
-                      Highly-rated films not in your archive (IMDb &gt; 7, Letterboxd &gt; 3.5)
-                    </h4>
-                    <ul className="person-recommendations-list">
-                      {directorExtras.recommendations.map((r) => (
-                        <li key={`${r.title}-${r.year}`} className="person-recommendation-item">
-                          <a
-                            className="person-recommendation-link"
-                            href={imdbUrl({ imdbId: r.imdbId, title: r.title, year: r.year })}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            {r.poster && (
-                              <img src={proxyImg(r.poster)} alt={r.title} className="person-recommendation-poster" />
-                            )}
-                            <span className="person-recommendation-info">
-                              <span className="person-recommendation-title">
-                                {r.title} <span className="person-recommendation-year">({r.year})</span>
-                              </span>
-                              <span className="person-recommendation-ratings">
-                                <span className="badge-imdb">★ {r.imdbRating.toFixed(1)} IMDb</span>
-                                {r.letterboxdRating != null && (
-                                  <span className="badge-letterboxd">● {r.letterboxdRating.toFixed(1)} Letterboxd</span>
-                                )}
-                              </span>
-                            </span>
-                          </a>
-                          <a
-                            className="person-recommendation-lb-link"
-                            href={`https://letterboxd.com/search/films/${encodeURIComponent(r.title)}/`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="Search on Letterboxd"
-                          >
-                            LB ↗
-                          </a>
-                          <RecommendationOrderButton title={r.title} year={r.year} director={personName} />
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
               </div>
             )}
           </div>
         </div>
 
+        {/* پیشنهادها هم‌شکل کارت‌های آرشیو؛ مرز بنفش یعنی نداری */}
+        {recommendations.length > 0 && (
+          <div className="person-films-section person-recommendations">
+            <h3 className="person-films-section-title">Highly rated, not in your archive</h3>
+            <div className="person-films-grid">
+              {recommendations.map((r) => (
+                <div key={`${r.title}-${r.year}`} className="person-film-card person-film-missing">
+                  <a
+                    className="person-film-open"
+                    href={imdbUrl({ imdbId: r.imdbId, title: r.title, year: r.year })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={r.title}
+                  >
+                    <div className="person-film-poster">
+                      {r.poster && <img src={proxyImg(r.poster)} alt={r.title} onError={(e) => { e.currentTarget.style.display = 'none' }} />}
+                      <div className="person-poster-fallback">{r.title}</div>
+                    </div>
+                    <div className="person-film-meta">
+                      <h4 className="person-film-title">{r.title}</h4>
+                      <p className="person-film-year">{r.year}</p>
+                    </div>
+                  </a>
+                  <p className="person-film-ratings">
+                    <span className="badge-imdb">★ {r.imdbRating.toFixed(1)} IMDb</span>
+                    <a href={`https://letterboxd.com/search/films/${encodeURIComponent(r.title)}/`} target="_blank" rel="noopener noreferrer" title="Search on Letterboxd">
+                      {r.letterboxdRating != null ? `● ${r.letterboxdRating.toFixed(1)} LB` : 'LB'} ↗
+                    </a>
+                  </p>
+                  <RecommendationOrderButton title={r.title} year={r.year} director={personName} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {(() => {
-          const renderFilmCard = (film) => (
+          const renderFilmCard = (film) => {
+            const { physical, digital } = copiesOf(film)
+            const drives = [...new Set(digital.flatMap((f) => [f.driveNumber, ...(f.itemType === 'series' && Array.isArray(f.seasonDrives) ? f.seasonDrives.map((d) => d.drive) : [])]).flatMap(parseDriveNumbers))]
+            return (
             <div
               key={film.id}
-              className={film.mediaType === 'digital' ? 'person-film-card person-film-digital' : 'person-film-card'}
+              className={!physical ? 'person-film-card person-film-digital' : 'person-film-card'}
             >
             <button
               type="button"
               className="person-film-open"
               onClick={() => {
-                onSelectFilm(film)
+                onSelectFilm(physical || film)
               }}
             >
               <div className="person-film-poster">
@@ -657,10 +655,10 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
                   }}
                 />
                 <div className="person-poster-fallback">{film.title}</div>
-                {(film.closet || film.shelf || film.row) && (
+                {physical && (physical.closet || physical.shelf || physical.row) && (
                   <span className="person-location-badge">
-                    <IconPin width={11} height={11} /> C{film.closet || '—'} R{film.row || '—'} S{film.shelf || '—'}
-                    {slotIndex.get(film.id) ? ` #${slotLabel(slotIndex.get(film.id))}` : ''}
+                    <IconPin width={11} height={11} /> C{physical.closet || '—'} R{physical.row || '—'} S{physical.shelf || '—'}
+                    {slotIndex.get(physical.id) ? ` #${slotLabel(slotIndex.get(physical.id))}` : ''}
                   </span>
                 )}
                 {film.itemType === 'series' && <span className="person-series-badge">SERIES</span>}
@@ -670,13 +668,22 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
                 <p className="person-film-year">
                   {film.year || '—'} · {(Array.isArray(film.genre) ? film.genre : (film.genre || '').split(',').map(g => g.trim()).filter(Boolean)).slice(0, 2).join(', ')}
                 </p>
+                <p className="person-film-copies">
+                  {physical && <span className="is-bluray"><IconDisc width={11} height={11} /> Blu-ray</span>}
+                  {digital.length > 0 && (
+                    <span className="is-digital">
+                      <IconHardDrive width={11} height={11} /> {drives.length === 0 ? 'Digital' : drives.length > 2 ? `${drives.length} drives` : `Drive ${drives.join(', ')}`}
+                    </span>
+                  )}
+                </p>
               </div>
             </button>
             {needsBluray(film) && (
               <RecommendationOrderButton title={film.title} year={film.year} director={film.director} source="Blu-ray upgrade" label="Order Blu-ray" />
             )}
             </div>
-          )
+            )
+          }
 
           if (matchingFilms.length === 0) {
             return (
@@ -698,7 +705,7 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
               <>
                 {filmList.length > 0 && (
                   <div className="person-films-section">
-                    {seriesList.length > 0 && <h3 className="person-films-section-title">Films</h3>}
+                    {(seriesList.length > 0 || recommendations.length > 0) && <h3 className="person-films-section-title">{recommendations.length > 0 ? 'Films in your archive' : 'Films'}</h3>}
                     <div className="person-films-grid">{filmList.map(renderFilmCard)}</div>
                   </div>
                 )}
