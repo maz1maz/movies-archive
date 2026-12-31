@@ -605,7 +605,8 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
         {awardGroups.length > 0 && (
           <div className="person-films-section person-awards">
             <h3 className="person-films-section-title">Awards ({directorExtras.awards.length})</h3>
-            <div className="person-films-grid">{shownAwards.map(renderAwardCard)}</div>
+            {/* یکی دو فیلم: کارت پهن با پوستر کنار جایزه‌ها، تا جای خالی نمونه */}
+            <div className={awardGroups.filter((g) => g.work).length <= 2 ? 'person-films-grid person-awards-wide' : 'person-films-grid'}>{shownAwards.map(renderAwardCard)}</div>
             {awardGroups.length > shownAwards.length && (
               <button type="button" className="btn btn-sm btn-ghost person-awards-more" onClick={() => setAllAwards(true)}>
                 Show all {directorExtras.awards.length} awards

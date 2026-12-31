@@ -11157,6 +11157,12 @@ body.light .marquee-band::after {
 .person-award-cup { display: grid; height: 1.4em; place-items: center; }
 /* کل کارت، از جمله روی متن جایزه‌ها، فیلم رو باز می‌کنه */
 .person-award-card .person-film-open::before { content: ''; position: absolute; inset: 0; z-index: 1; }
+.person-awards-wide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
+.person-awards-wide .person-award-card { min-height: 198px; padding-inline-start: 130px; }
+.person-awards-wide .person-film-poster { position: absolute; inset-block-start: 0; inset-inline-start: 0; width: 130px; border-end-end-radius: 6px; }
+.person-awards-wide .person-film-title { font-size: 15px; }
+.person-awards-wide .person-award-list { font-size: 12.5px; }
+.person-awards-wide .person-recommendation-order { align-self: flex-start; padding-inline: 22px; }
 .person-award-career { grid-column: 1 / -1; padding: 12px; cursor: default; }
 .person-award-career:hover { transform: none; }
 .person-award-career .person-award-list { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); padding: 10px 0 0; }
