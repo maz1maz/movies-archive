@@ -5,6 +5,20 @@ import { tmdbFetch } from './tmdb.js'
 import { applyTmdbExtras, fetchTmdbExtras } from './tmdbEnrich.js'
 
 
+// فهرست کل آرشیو فقط اسم بازیگرها رو لازم داره. نقش و لینک عکسِ ۱۲ نفر برای هر فیلم
+// دانلود اول رو چند ده مگابایت بزرگ می‌کرد؛ پنجره‌ی فیلم اونا رو از /full-cast می‌گیره.
+export function parseListRow(row) {
+  const film = parseFilmRow(row)
+  if (Array.isArray(film?.cast)) film.cast = film.cast.map((c) => (c && typeof c === 'object' ? c.name : c)).filter(Boolean)
+  return film
+}
+
+// ویرایش از روی فهرست فقط اسم‌ها رو می‌فرسته؛ نقش و عکسِ اسم‌هایی که عوض نشدن می‌مونه
+export function mergeCast(next, stored) {
+  const known = new Map((Array.isArray(stored) ? stored : []).filter((c) => c?.name).map((c) => [c.name.toLowerCase(), c]))
+  return next.map((c) => (typeof c === 'string' ? known.get(c.trim().toLowerCase()) || c : c))
+}
+
 export function parseFilmRow(row) {
   if (!row) return null
   const film = { ...row }
@@ -1079,7 +1093,9 @@ export async function backfillImdbIds(db, env, limit = 20) {
 // تو ستون cast ذخیره می‌شه — دفعه‌های بعد از همون دیتابیس میاد. هر فیلم فقط
 // یه‌بار امتحان می‌شه (castfill:<id>)، مگه TMDB جواب نده که بعداً دوباره.
 export async function fetchFullCast(db, env, film) {
-  if (!env.TMDB_API_KEY || !film) return null
+  const current = Array.isArray(film?.cast) ? film.cast : []
+  if (current.some((c) => c && typeof c === 'object')) return current // قبلاً کامل شده
+  if (!env.TMDB_API_KEY || !film || current.length > 3) return null
   const flagKey = `castfill:${film.id}`
   const tried = await db.prepare('SELECT 1 FROM cinema_news_cache WHERE key = ?').bind(flagKey).first()
   if (tried) return null
@@ -1126,9 +1142,8 @@ export async function fetchFullCast(db, env, film) {
       photo: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null,
     }))
   await markTried()
-  const current = Array.isArray(film.cast) ? film.cast : []
   if (cast.length <= current.length) return null
-  await db.prepare('UPDATE films SET cast = ? WHERE id = ?').bind(JSON.stringify(cast), film.id).run()
+  await db.prepare('UPDATE films SET "cast" = ? WHERE id = ?').bind(JSON.stringify(cast), film.id).run()
   return cast
 }
 
@@ -1217,8 +1232,10 @@ export async function backfillFullCast(db, env, limit = 18) {
   if (!env.TMDB_API_KEY) return { skipped: 'no key' }
   const { rows: results, scanned, wrapped } = await findPendingByCursor(db, {
     job: 'cast',
-    columns: 'id, title, year, imdbId, itemType, cast',
-    where: "cast IS NULL OR cast = '' OR json_valid(cast) = 0 OR json_array_length(cast) <= 3",
+    // cast تو SQL کلمه‌ی رزروشده‌ست؛ بدون گیومه D1 خطا می‌داد و این کار هیچ‌وقت اجرا نمی‌شد.
+    // فقط فیلم‌های بی‌بازیگر؛ بقیه وقتی باز بشن کامل می‌شن تا دیتابیس بی‌دلیل بزرگ نشه.
+    columns: 'id, title, year, imdbId, itemType, "cast"',
+    where: `"cast" IS NULL OR "cast" = '' OR json_valid("cast") = 0 OR json_array_length("cast") = 0`,
     marker: 'castfill:',
     limit,
   })

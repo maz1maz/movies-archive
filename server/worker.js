@@ -28,7 +28,7 @@ import { addAwardPosters, needsPosters, findPerson, isBadBio, markSearched, sear
 import { fetchWikidataFacts, resolveWikidataLabels, emptyPersonInfo } from './lib/wikidata.js'
 import { tmdbRequest, findVerifiedImdbId, findImdbIdAndDirectorByExactTitle, findTmdbYear, applyTmdbExtras, fetchTmdbExtras, fetchDirectorAwards, fetchDirectorRecommendations } from './lib/tmdbEnrich.js'
 import { tmdbFetch } from './lib/tmdb.js'
-import { parseFilmRow, fetchCollectionDetails, resolveFilmCollection, resolveBookAdaptation, resolveShootingLocation, resolveShootingCoords, resolveWikidataExtras, fetchPlaceInfo, resolveFestivalAwards, runPosterAuditChunk, repairDeadPosters, fetchAltPosters, backfillImdbIds, backfillFullCast, fetchFullCast, fetchFilmStills, fetchFilmTags, backfillFilmTags, backfillOmdbScores, backfillTmdbExtras, resolveOmdbScores, resolveMubiRating, resolveRtScore, fetchFilmRelations, fetchTmdbPersonPhoto, insertFilm, enrichScopeClause, enrichBatch, updateFilm, syncSharedMetadataToSibling } from './lib/filmsDb.js'
+import { parseFilmRow, parseListRow, mergeCast, fetchCollectionDetails, resolveFilmCollection, resolveBookAdaptation, resolveShootingLocation, resolveShootingCoords, resolveWikidataExtras, fetchPlaceInfo, resolveFestivalAwards, runPosterAuditChunk, repairDeadPosters, fetchAltPosters, backfillImdbIds, backfillFullCast, fetchFullCast, fetchFilmStills, fetchFilmTags, backfillFilmTags, backfillOmdbScores, backfillTmdbExtras, resolveOmdbScores, resolveMubiRating, resolveRtScore, fetchFilmRelations, fetchTmdbPersonPhoto, insertFilm, enrichScopeClause, enrichBatch, updateFilm, syncSharedMetadataToSibling } from './lib/filmsDb.js'
 
 // کش KV برای درخواست کاملاً بدون فیلتر GET /api/films — روی صفحه‌ی اول
 // (allFilmsUnfiltered) هر بار کل آرشیو (۱۶هزار+ ردیف) از D1 خونده می‌شد که
@@ -1191,7 +1191,7 @@ async function handleFetch(request, env, ctx, viewer = null) {
       }
 
       if (method === 'GET' && pathname === '/api/films/delta') {
-        const delta = await filmDelta(db, url.searchParams.get('since'), parseFilmRow)
+        const delta = await filmDelta(db, url.searchParams.get('since'), parseListRow)
         return json(delta, 200, { ...corsHeaders, 'Cache-Control': 'private, no-store' })
       }
 
@@ -1233,7 +1233,7 @@ async function handleFetch(request, env, ctx, viewer = null) {
         const after = Math.max(0, parseInt(url.searchParams.get('after') || '0', 10) || 0)
         const lim = Math.min(3000, Math.max(1, parseInt(url.searchParams.get('limit') || '2000', 10) || 2000))
         const rows = await db.prepare('SELECT rowid AS _rid, * FROM films WHERE rowid > ? ORDER BY rowid LIMIT ?').bind(after, lim).all()
-        return archivePageResponse(request, (rows.results || []).map(parseFilmRow), corsHeaders)
+        return archivePageResponse(request, (rows.results || []).map(parseListRow), corsHeaders)
       }
 
       // ---- GET /api/films/wikidata-list ----
@@ -1416,7 +1416,7 @@ async function handleFetch(request, env, ctx, viewer = null) {
         for (const k of EDITABLE) {
           if (k in body) {
             if ((k === 'cast' || k === 'genre' || k === 'seasonDrives' || k === 'reviews' || k === 'productionCompanies' || k === 'productionCountries' || k === 'spokenLanguages') && Array.isArray(body[k])) {
-              updated[k] = JSON.stringify(body[k])
+              updated[k] = JSON.stringify(k === 'cast' ? mergeCast(body[k], updated.cast) : body[k])
             } else if (k === 'watched' || k === 'watchlisted') {
               updated[k] = body[k] ? 1 : 0
             } else if (k === 'rating') {
@@ -2720,7 +2720,7 @@ async function handleFetch(request, env, ctx, viewer = null) {
       const fullCastMatch = pathname.match(/^\/api\/films\/([^/]+)\/full-cast$/)
       if (method === 'GET' && fullCastMatch) {
         try {
-          const row = await db.prepare('SELECT id, title, year, imdbId, itemType, cast FROM films WHERE id = ?').bind(fullCastMatch[1]).first()
+          const row = await db.prepare('SELECT id, title, year, imdbId, itemType, "cast" FROM films WHERE id = ?').bind(fullCastMatch[1]).first()
           if (!row) return json({ cast: null }, 200, corsHeaders)
           const film = parseFilmRow(row)
           const cast = await fetchFullCast(db, env, film)

@@ -181,12 +181,12 @@ export default function FilmModal({ film, films = [], archiveFilms = null, onNav
   useEffect(() => {
     setFullCast(null)
     const current = Array.isArray(film?.cast) ? film.cast : []
-    if (!film?.id || current.length > 3) return
+    if (!film?.id || current.some((c) => c && typeof c === 'object')) return
     let cancelled = false
     fetch(`/api/films/${film.id}/full-cast`)
       .then((r) => r.json())
       .then((d) => {
-        if (!cancelled && Array.isArray(d.cast) && d.cast.length > current.length) setFullCast(d.cast)
+        if (!cancelled && Array.isArray(d.cast) && d.cast.length >= current.length) setFullCast(d.cast)
       })
       .catch(() => {})
     return () => {
