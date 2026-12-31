@@ -105,14 +105,28 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
   const [moving, setMoving] = useState(false)
   const [hideShelved, setHideShelved] = useState(true)
   const [azLetter, setAzLetter] = useState(null)
-  const [shelfViewMode, setShelfViewMode] = useState('spine')
-  const [modeSlot, setModeSlot] = useState(null)
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 640px)').matches)
   const [tools, setTools] = useState(false)
-  const [covers, setCovers] = useState(true)
+  // Cards، Spines یا List برای هر دو نمای Section و Wall. تا کاربر انتخاب نکرده، گوشی در Section
+  // کارت نشون می‌ده و بقیه عطف. از لینک قفسه‌ی یک فیلم همیشه با حالت پیش‌فرض باز می‌شه.
+  const [mode, setMode] = useState(() => {
+    if (focusFilm) return null
+    try {
+      return window.localStorage.getItem('cinefilm:shelf-mode')
+    } catch {
+      return null
+    }
+  })
+  const pickMode = (m) => {
+    setMode(m)
+    try {
+      window.localStorage.setItem('cinefilm:shelf-mode', m)
+    } catch {}
+  }
+  const modeIn = (view) => (['cards', 'spines', 'list'].includes(mode) ? mode : view === 'section' && mobile ? 'cards' : 'spines')
   const bodyRef = useRef(null)
   const jumpToInventory = useRef(false)
-  const showCovers = mobile && covers && shelfViewMode === 'spine'
+  const sectionMode = modeIn('section')
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 640px)')
     const resize = () => setMobile(mq.matches)
@@ -148,7 +162,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
     const ro = new ResizeObserver(update)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [shelfScale, closet, row, shelf, shelfViewMode, shelvesView, shelfEl])
+  }, [shelfScale, closet, row, shelf, sectionMode, shelvesView, shelfEl])
   const [shelfTheme, setShelfTheme] = useShelfTheme()
 
   useEffect(() => {
@@ -512,6 +526,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
   const [focusId, setFocusId] = useState(focusFilm?.id ?? null)
   // از لینک قفسه‌ی یک فیلم اومده: فقط می‌خواد جاش رو ببینه، فهرست فیلم‌های بی‌جا بسته می‌مونه
   const [inventoryOpen, setInventoryOpen] = useState(!focusFilm)
+  const scrolledTo = useRef(null)
   const windowOnShelf = useMemo(() => shelfWindow(shelfCases, focusId), [shelfCases, focusId])
   useShelfKeys((by) => {
     if (!windowOnShelf) return
@@ -540,7 +555,17 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
     if (!windowOnShelf || !viewWidth) return
     const el = shelfEl?.querySelector('.shelf-focus-target')
     if (!el) return
-    el.scrollIntoView({ block: 'center', inline: 'center' })
+    const track = el.closest('.shelf-focus-track')
+    const a = el.getBoundingClientRect()
+    const t = track.getBoundingClientRect()
+    track.scrollLeft += a.left + a.width / 2 - (t.left + t.width / 2)
+    // اسکرول عمودی فقط بار اولِ هر فیلم و فقط وقتی جلدش بیشتر بیرون از دیده؛ وگرنه با هر رفت‌وبرگشت
+    // بین Section و Wall منوهای بالا زیر نوار می‌رفتن
+    if (scrolledTo.current === focusId) return
+    scrolledTo.current = focusId
+    const body = el.closest('.location-browser-body').getBoundingClientRect()
+    const shown = Math.min(a.bottom, body.bottom) - Math.max(a.top, body.top)
+    if (shown < a.height * 0.6) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [shelfEl, windowOnShelf?.center, windowOnShelf?.open.size, viewWidth, focusScale, spineWidth])
 
   const selectCloset = (v) => {
@@ -1137,32 +1162,31 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
           </div>
         </div>
 
-        <div className="shelves-view-bar">
+        {/* همه‌ی دکمه‌ها کنار هم: یکی از Section/Wall و یکی از Cards/Spines/List روشنه */}
         <div className="shelves-view-switch">
-          <button
-            type="button"
-            className={shelvesView === 'section' ? 'active' : ''}
-            onClick={() => setShelvesView('section')}
-          >
-            Section
-          </button>
-          <button
-            type="button"
-            className={shelvesView === 'wall' ? 'active' : ''}
-            onClick={() => setShelvesView('wall')}
-          >
-            Wall{closet ? ` · C${closet}` : mobile ? '' : ' · all closets'}
-          </button>
-        </div>
-          {/* کلید Cards/Spines از BookshelfView اینجا میاد تا کنار Section/Wall باشه */}
-          {shelvesView === 'wall' && <div ref={setModeSlot} />}
+          {[['section', 'Section'], ['wall', mobile ? 'Wall' : `Wall · ${closet ? `C${closet}` : 'all closets'}`]].map(([v, label]) => (
+            <button key={v} type="button" className={shelvesView === v ? 'active' : ''} aria-pressed={shelvesView === v} onClick={() => setShelvesView(v)}>
+              {label}
+            </button>
+          ))}
+          <span className="shelves-view-sep" aria-hidden="true" />
+          {[['cards', 'Cards'], ['spines', 'Spines'], ['list', 'List']].map(([m, label]) => {
+            const needsSection = shelvesView === 'section' && !spotKey
+            const on = !needsSection && modeIn(shelvesView) === m
+            return (
+              <button key={m} type="button" className={on ? 'active' : ''} aria-pressed={on} disabled={needsSection}
+                title={needsSection ? 'Pick a closet, row and section first' : undefined} onClick={() => { pickMode(m); if (shelvesView === 'section') setFocusId(null) }}>
+                {label}
+              </button>
+            )
+          })}
         </div>
 
         {waiting && !spotKey && <p className="shelves-loading" role="status">Loading the archive… counts will fill in.</p>}
         {shelvesView === 'wall' ? (
-          <div className="location-browser-body">
+          <div className="location-browser-body" key="wall">
             <BookshelfView
-              modeSlot={modeSlot}
+              wallMode={modeIn('wall')}
               films={films}
               onSelectFilm={onSelectFilm}
               onFilmsChanged={onFilmsChanged}
@@ -1183,7 +1207,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
             />
           </div>
         ) : (
-        <div className="location-browser-body" ref={bodyRef}>
+        <div className="location-browser-body" key="section" ref={bodyRef}>
           <div className="location-browser-top">
           {!closet && (
             <div className="closet-grid-wrap">
@@ -1359,7 +1383,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                   </div>
                   {canEdit && (
                     <div className="shelf-view-hint">
-                      To remove one film, switch to List View and use ✕ (moves it to unassigned)
+                      To remove one film, switch to List and use ✕ (moves it to unassigned)
                       {(sectionIndex[`${closet}|${row}|${shelf}`] || []).length > 0 && (
                         <button
                           type="button"
@@ -1390,7 +1414,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                   )}
                 </div>
                 <div className="shelf-view-actions">
-                  {shelfViewMode === 'spine' && !showCovers && (
+                  {sectionMode === 'spines' && (
                     <>
                       <div className="shelf-zoom-control">
                         <button
@@ -1439,26 +1463,6 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                       </div>
                     </>
                   )}
-                  <div className="view-toggle" style={{ marginInlineEnd: '6px' }}>
-                    {mobile && <button type="button" className={showCovers ? 'active' : ''}
-                      onClick={() => { setCovers(true); setShelfViewMode('spine') }}>Covers</button>}
-                    <button
-                      type="button"
-                      className={shelfViewMode === 'spine' && !showCovers ? 'active' : ''}
-                      onClick={() => { setCovers(false); setShelfViewMode('spine') }}
-                      title="Physical Spine Shelf View"
-                    >
-                      {mobile ? 'Spines' : '📚 Spine View'}
-                    </button>
-                    <button
-                      type="button"
-                      className={shelfViewMode === 'list' ? 'active' : ''}
-                      onClick={() => setShelfViewMode('list')}
-                      title="Table / List View"
-                    >
-                      {mobile ? 'List' : '☰ List View'}
-                    </button>
-                  </div>
                   <button type="button" className="btn btn-ghost btn-sm" onClick={handlePrintPDF} title="Print / Save as PDF">
                     <IconPrinter width={13} height={13} /> PDF
                   </button>
@@ -1592,9 +1596,24 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                   <span className="empty-icon"><IconArchive width={22} height={22} /></span>
                   <p>Nothing shelved here yet. Move available films from inventory below.</p>
                 </div>
-              ) : showCovers ? (
+              ) : sectionMode === 'cards' && mobile ? (
                 <MobileShelf key={`${closet}-${row}-${shelf}`} cases={shelfCases} start={windowOnShelf?.center ?? 0} onOpen={onSelectFilm} />
-              ) : shelfViewMode === 'spine' ? (
+              ) : sectionMode === 'cards' ? (
+                <div className="shelf-poster-grid">
+                  {shelfCases.map(({ f, copyIdx }, i) => (
+                    <button key={`${f.id}-${copyIdx}`} type="button" className="shelf-poster" onClick={() => onSelectFilm(f)}
+                      title={`${f.title}${f.copies > 1 ? ` — copy ${copyIdx + 1}/${f.copies}` : ''}`}>
+                      <span className="shelf-poster-img">
+                        <span>{f.title}</span>
+                        {f.poster && <img src={proxyImg(f.poster)} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.hidden = true }} />}
+                        <b>#{i + 1}</b>
+                      </span>
+                      <strong>{f.title}</strong>
+                      <small>{[f.year, f.copies > 1 && `copy ${copyIdx + 1}/${f.copies}`].filter(Boolean).join(' · ')}</small>
+                    </button>
+                  ))}
+                </div>
+              ) : sectionMode === 'spines' ? (
                 <>
                   {/* عنوان بالای قفسه، مثل نمای Wall */}
                   <div className="shelf-spine-caption" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>

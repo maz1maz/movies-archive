@@ -1,11 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { getSpineColor } from '../utils/shelfDisplay.js'
 import { proxyImg } from '../utils/proxyImg.js'
 import { alphabetRange } from '../utils/shelfRange.js'
 import { useShelfZoom, useShelfTheme, MIN_SHELF_ZOOM, MAX_SHELF_ZOOM } from '../hooks/useShelfZoom.js'
 import SpineCase from './SpineCase.jsx'
-import { compareTitles, belongsOnShelves } from '../utils/shelfOrder.js'
+import { compareTitles, belongsOnShelves, slotLabel } from '../utils/shelfOrder.js'
 import { sectionNumsFor } from '../utils/sectionCapacity.js'
 import { openSlot, useShelfHover } from '../hooks/useShelfHover.js'
 
@@ -46,21 +45,8 @@ function queuePrefetch(url) {
 // نمای «Wall» داخل صفحه‌ی Shelves (LocationBrowserModal): همه‌ی بخش‌های قفسه‌دار
 // پشت سر هم، فقط برای دیدن. پر/خالی کردن بخش‌ها تو نمای Section انجام می‌شه.
 // closet خالی یعنی همه‌ی کمدها؛ کلیک روی تیتر هر بخش onPickSection رو صدا می‌زنه.
-export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, closet: closetFilter = '', onPickSection, onPickCloset, capacityFor, focusRow = '', modeSlot = null }) {
+export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, closet: closetFilter = '', onPickSection, onPickCloset, capacityFor, focusRow = '', wallMode = 'spines' }) {
   const [shelfTheme, setShelfTheme] = useShelfTheme()
-  // «spines» = قفسه‌ها با جلدها، «cards» = هر بخش یه کارت کوچیک (بازه‌ی الفبا + پر بودن)
-  const [wallMode, setWallMode] = useState(() => {
-    try {
-      return window.localStorage.getItem('cinefilm:wall-mode') === 'cards' ? 'cards' : 'spines'
-    } catch {
-      return 'spines'
-    }
-  })
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('cinefilm:wall-mode', wallMode)
-    } catch {}
-  }, [wallMode])
   const [shelfScale, setShelfScale] = useShelfZoom(BASE_ZOOM)
   const [spineWidth, setSpineWidth] = useState(null)
   const shelfBodyRef = useRef(null)
@@ -302,16 +288,6 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
         {shelfMessage && (
           <span style={{ fontSize: '12.5px', color: shelfMessage.type === 'error' ? '#d97066' : '#4caf50' }}>{shelfMessage.text}</span>
         )}
-        {modeSlot && createPortal(
-        <div className="shelves-view-switch">
-          <button type="button" className={wallMode === 'cards' ? 'active' : ''} onClick={() => setWallMode('cards')}>
-            Cards
-          </button>
-          <button type="button" className={wallMode === 'spines' ? 'active' : ''} onClick={() => setWallMode('spines')}>
-            Spines
-          </button>
-        </div>
-        , modeSlot)}
             <div style={{ marginInlineStart: 'auto', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               <input
                 type="text"
@@ -382,6 +358,46 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
             <div className="status empty-state">
               <p>No films found on this bookshelf.</p>
             </div>
+          ) : wallMode === 'list' ? (
+            shelfSections.map((sec) => {
+              let slot = 1
+              return (
+                <section className="shelf-wall-list" key={`${sec.closet}-${sec.row}-${sec.shelf}`}>
+                  <h3>
+                    {onPickSection && sec.closet !== 'Unassigned' ? (
+                      <button type="button" className="shelf-wall-section-link" onClick={() => onPickSection(sec.closet, sec.row, sec.shelf)}>
+                        {sec.label} →
+                      </button>
+                    ) : (
+                      sec.label
+                    )}
+                  </h3>
+                  <ul className="shelf-film-list">
+                    {sec.films.map((f) => {
+                      const from = slot
+                      slot += Math.max(1, Number(f.copies) || 1)
+                      return (
+                        <li key={f.id} className="shelf-film-item">
+                          <button type="button" className="location-title-row" onClick={() => onSelectFilm(f)}>
+                            {/* جایگاه؛ برای چند نسخه بازه. موقع جست‌وجو شماره‌ها واقعی نیستن */}
+                            {!searchQuery.trim() && <span className="shelf-wall-slot">{slotLabel({ start: from, end: slot - 1 })}</span>}
+                            <span className="location-title-main">
+                              <span className="location-title-line1">
+                                <span className="location-title-text">{f.title}</span>
+                                {f.year && <span className="location-title-year">{f.year}</span>}
+                              </span>
+                              {f.director && <span className="location-title-director">{f.director}</span>}
+                            </span>
+                            {f.criterion && <span className="criterion-badge criterion-badge-list">CRITERION</span>}
+                            {f.copies > 1 && <span className="copies-badge">×{f.copies}</span>}
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </section>
+              )
+            })
           ) : wallMode === 'cards' ? (
             // نمای فشرده: هر بخش یه کارت، گروه‌بندی‌شده بر اساس کمد. هر خط یه ردیف
             // واقعیِ کمده (S1، S2، S3 کنار هم)؛ جای بخش‌های خالیِ همون ردیف کم‌رنگه.
