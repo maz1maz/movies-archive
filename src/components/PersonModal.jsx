@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { IconClose, IconUser, IconPin, IconDisc, IconHardDrive, IconTrophy } from './icons.jsx'
+import { IconClose, IconUser, IconDisc, IconHardDrive, IconTrophy } from './icons.jsx'
 import ImageLightbox from './ImageLightbox.jsx'
 import { addToOrderList } from '../utils/orderList.js'
 import { proxyImg } from '../utils/proxyImg.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useOverlayClose } from '../hooks/useOverlayClose.js'
 import { imdbUrl, imdbPersonUrl } from '../utils/imdbLink.js'
-import { buildSlotIndex, slotLabel } from '../utils/shelfOrder.js'
 import { copyFinder, countLabel, filmKeys, normTitle, personRecords, titleIndex, uniqueFilms } from '../utils/personFilms.js'
 import { parseDriveNumbers } from '../utils/driveDisplay.js'
 
@@ -146,9 +145,6 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
       cancelled = true
     }
   }, [personName])
-
-  // شماره‌ی جایگاه هر فیلم تو قفسه — از کل آرشیو (نه فقط فیلم‌های این آدم)
-  const slotIndex = useMemo(() => buildSlotIndex(allFilms || []), [allFilms])
 
   // فیلم‌شناسی TMDB: بیشتر فیلم‌ها فقط سه بازیگر ذخیره دارن، پس بدونش فهرست ناقص بود
   const [credits, setCredits] = useState(null)
@@ -659,12 +655,6 @@ export default function PersonModal({ personName, allFilms, onSelectFilm, onSele
                   }}
                 />
                 <div className="person-poster-fallback">{film.title}</div>
-                {physical && (physical.closet || physical.shelf || physical.row) && (
-                  <span className="person-location-badge">
-                    <IconPin width={11} height={11} /> C{physical.closet || '—'} R{physical.row || '—'} S{physical.shelf || '—'}
-                    {slotIndex.get(physical.id) ? ` #${slotLabel(slotIndex.get(physical.id))}` : ''}
-                  </span>
-                )}
                 {film.itemType === 'series' && <span className="person-series-badge">SERIES</span>}
               </div>
               <div className="person-film-meta">
