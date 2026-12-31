@@ -5485,16 +5485,11 @@ body.light .person-film-copies .is-digital { color: #1f6fc4; }
   }
 }
 /* روی صفحات پوشه: فید سبک، چون پشتش فقط دوتا کارت بزرگه و خودِ پوسترها
-   باید واضح دیده بشن */
+   باید تا لبه‌های صفحه واضح دیده بشن (قبلاً پایین و گوشه‌ها کاملاً سیاه می‌شد) */
 .folder-collage-overlay {
   position: absolute;
   inset: 0;
-  background: radial-gradient(
-      ellipse 65% 55% at 50% 42%,
-      rgba(18, 18, 20, 0.32) 0%,
-      rgba(18, 18, 20, 0.55) 60%,
-      #0e0e10 100%
-    );
+  background: rgba(18, 18, 20, 0.34);
 }
 /* روی صفحات محتوا: فید سنگین‌تر (همون سطح قبلی)، چون پشتش هدر/گرید/متن
    زیادی هست که باید کاملاً خوانا بمونه */
@@ -5510,12 +5505,7 @@ body.light .folder-nav {
   background: #f1efe9;
 }
 body.light .folder-collage-overlay {
-  background: radial-gradient(
-      ellipse 65% 55% at 50% 42%,
-      rgba(241, 239, 233, 0.3) 0%,
-      rgba(241, 239, 233, 0.55) 60%,
-      #f1efe9 100%
-    );
+  background: rgba(241, 239, 233, 0.32);
 }
 body.light .page-collage-overlay {
   background: radial-gradient(
