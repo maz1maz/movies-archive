@@ -11727,6 +11727,19 @@ a.cine-related-title:hover {
   margin: 5px 6px;
   background: var(--border-strong);
 }
+/* نمای List دیوار: بخش‌های بیرون از دید رندر نمی‌شن (آرشیو کامل هزاران سطره) */
+.shelf-wall-list {
+  margin-bottom: 26px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 2200px;
+}
+.shelf-wall-list h3 { margin: 0 0 6px; font-size: 15px; }
+.shelf-wall-slot {
+  flex: 0 0 44px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 /* نمای Cards یک بخش: پوسترها به ترتیب قفسه با شماره‌ی جایگاه */
 .shelf-poster-grid {
   display: grid;

@@ -4,7 +4,7 @@ import { proxyImg } from '../utils/proxyImg.js'
 import { alphabetRange } from '../utils/shelfRange.js'
 import { useShelfZoom, useShelfTheme, MIN_SHELF_ZOOM, MAX_SHELF_ZOOM } from '../hooks/useShelfZoom.js'
 import SpineCase from './SpineCase.jsx'
-import { compareTitles, belongsOnShelves } from '../utils/shelfOrder.js'
+import { compareTitles, belongsOnShelves, slotLabel } from '../utils/shelfOrder.js'
 import { sectionNumsFor } from '../utils/sectionCapacity.js'
 import { openSlot, useShelfHover } from '../hooks/useShelfHover.js'
 
@@ -358,6 +358,46 @@ export default function BookshelfView({ films, onSelectFilm, onFilmsChanged, clo
             <div className="status empty-state">
               <p>No films found on this bookshelf.</p>
             </div>
+          ) : wallMode === 'list' ? (
+            shelfSections.map((sec) => {
+              let slot = 1
+              return (
+                <section className="shelf-wall-list" key={`${sec.closet}-${sec.row}-${sec.shelf}`}>
+                  <h3>
+                    {onPickSection && sec.closet !== 'Unassigned' ? (
+                      <button type="button" className="shelf-wall-section-link" onClick={() => onPickSection(sec.closet, sec.row, sec.shelf)}>
+                        {sec.label} →
+                      </button>
+                    ) : (
+                      sec.label
+                    )}
+                  </h3>
+                  <ul className="shelf-film-list">
+                    {sec.films.map((f) => {
+                      const from = slot
+                      slot += Math.max(1, Number(f.copies) || 1)
+                      return (
+                        <li key={f.id} className="shelf-film-item">
+                          <button type="button" className="location-title-row" onClick={() => onSelectFilm(f)}>
+                            {/* جایگاه؛ برای چند نسخه بازه. موقع جست‌وجو شماره‌ها واقعی نیستن */}
+                            {!searchQuery.trim() && <span className="shelf-wall-slot">{slotLabel({ start: from, end: slot - 1 })}</span>}
+                            <span className="location-title-main">
+                              <span className="location-title-line1">
+                                <span className="location-title-text">{f.title}</span>
+                                {f.year && <span className="location-title-year">{f.year}</span>}
+                              </span>
+                              {f.director && <span className="location-title-director">{f.director}</span>}
+                            </span>
+                            {f.criterion && <span className="criterion-badge criterion-badge-list">CRITERION</span>}
+                            {f.copies > 1 && <span className="copies-badge">×{f.copies}</span>}
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </section>
+              )
+            })
           ) : wallMode === 'cards' ? (
             // نمای فشرده: هر بخش یه کارت، گروه‌بندی‌شده بر اساس کمد. هر خط یه ردیف
             // واقعیِ کمده (S1، S2، S3 کنار هم)؛ جای بخش‌های خالیِ همون ردیف کم‌رنگه.

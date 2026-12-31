@@ -105,10 +105,9 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
   const [moving, setMoving] = useState(false)
   const [hideShelved, setHideShelved] = useState(true)
   const [azLetter, setAzLetter] = useState(null)
-  const [shelfViewMode, setShelfViewMode] = useState('spine')
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 640px)').matches)
   const [tools, setTools] = useState(false)
-  // Cards یا Spines برای هر دو نمای Section و Wall. تا کاربر انتخاب نکرده، گوشی در Section
+  // Cards، Spines یا List برای هر دو نمای Section و Wall. تا کاربر انتخاب نکرده، گوشی در Section
   // کارت نشون می‌ده و بقیه عطف. از لینک قفسه‌ی یک فیلم همیشه با حالت پیش‌فرض باز می‌شه.
   const [mode, setMode] = useState(() => {
     if (focusFilm) return null
@@ -120,15 +119,14 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
   })
   const pickMode = (m) => {
     setMode(m)
-    setShelfViewMode('spine')
     try {
       window.localStorage.setItem('cinefilm:shelf-mode', m)
     } catch {}
   }
-  const modeIn = (view) => (mode === 'cards' || mode === 'spines' ? mode : view === 'section' && mobile ? 'cards' : 'spines')
+  const modeIn = (view) => (['cards', 'spines', 'list'].includes(mode) ? mode : view === 'section' && mobile ? 'cards' : 'spines')
   const bodyRef = useRef(null)
   const jumpToInventory = useRef(false)
-  const showCards = shelfViewMode === 'spine' && modeIn('section') === 'cards'
+  const sectionMode = modeIn('section')
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 640px)')
     const resize = () => setMobile(mq.matches)
@@ -164,7 +162,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
     const ro = new ResizeObserver(update)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [shelfScale, closet, row, shelf, shelfViewMode, shelvesView, shelfEl])
+  }, [shelfScale, closet, row, shelf, sectionMode, shelvesView, shelfEl])
   const [shelfTheme, setShelfTheme] = useShelfTheme()
 
   useEffect(() => {
@@ -1164,17 +1162,17 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
           </div>
         </div>
 
-        {/* چهار دکمه کنار هم: یکی از Section/Wall و یکی از Cards/Spines روشنه */}
+        {/* همه‌ی دکمه‌ها کنار هم: یکی از Section/Wall و یکی از Cards/Spines/List روشنه */}
         <div className="shelves-view-switch">
-          {[['section', 'Section'], ['wall', closet ? `Wall · C${closet}` : mobile ? 'Wall' : 'Wall · all closets']].map(([v, label]) => (
+          {[['section', 'Section'], ['wall', mobile ? 'Wall' : `Wall · ${closet ? `C${closet}` : 'all closets'}`]].map(([v, label]) => (
             <button key={v} type="button" className={shelvesView === v ? 'active' : ''} aria-pressed={shelvesView === v} onClick={() => setShelvesView(v)}>
               {label}
             </button>
           ))}
           <span className="shelves-view-sep" aria-hidden="true" />
-          {[['cards', 'Cards'], ['spines', 'Spines']].map(([m, label]) => {
+          {[['cards', 'Cards'], ['spines', 'Spines'], ['list', 'List']].map(([m, label]) => {
             const needsSection = shelvesView === 'section' && !spotKey
-            const on = !needsSection && modeIn(shelvesView) === m && (shelvesView === 'wall' || shelfViewMode === 'spine')
+            const on = !needsSection && modeIn(shelvesView) === m
             return (
               <button key={m} type="button" className={on ? 'active' : ''} aria-pressed={on} disabled={needsSection}
                 title={needsSection ? 'Pick a closet, row and section first' : undefined} onClick={() => { pickMode(m); if (shelvesView === 'section') setFocusId(null) }}>
@@ -1385,7 +1383,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                   </div>
                   {canEdit && (
                     <div className="shelf-view-hint">
-                      To remove one film, switch to List View and use ✕ (moves it to unassigned)
+                      To remove one film, switch to List and use ✕ (moves it to unassigned)
                       {(sectionIndex[`${closet}|${row}|${shelf}`] || []).length > 0 && (
                         <button
                           type="button"
@@ -1416,7 +1414,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                   )}
                 </div>
                 <div className="shelf-view-actions">
-                  {shelfViewMode === 'spine' && !showCards && (
+                  {sectionMode === 'spines' && (
                     <>
                       <div className="shelf-zoom-control">
                         <button
@@ -1465,17 +1463,6 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                       </div>
                     </>
                   )}
-                  <div className="view-toggle" style={{ marginInlineEnd: '6px' }}>
-                    <button
-                      type="button"
-                      className={shelfViewMode === 'list' ? 'active' : ''}
-                      aria-pressed={shelfViewMode === 'list'}
-                      onClick={() => setShelfViewMode(shelfViewMode === 'list' ? 'spine' : 'list')}
-                      title="Table / List View"
-                    >
-                      {mobile ? 'List' : '☰ List View'}
-                    </button>
-                  </div>
                   <button type="button" className="btn btn-ghost btn-sm" onClick={handlePrintPDF} title="Print / Save as PDF">
                     <IconPrinter width={13} height={13} /> PDF
                   </button>
@@ -1609,9 +1596,9 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                   <span className="empty-icon"><IconArchive width={22} height={22} /></span>
                   <p>Nothing shelved here yet. Move available films from inventory below.</p>
                 </div>
-              ) : showCards && mobile ? (
+              ) : sectionMode === 'cards' && mobile ? (
                 <MobileShelf key={`${closet}-${row}-${shelf}`} cases={shelfCases} start={windowOnShelf?.center ?? 0} onOpen={onSelectFilm} />
-              ) : showCards ? (
+              ) : sectionMode === 'cards' ? (
                 <div className="shelf-poster-grid">
                   {shelfCases.map(({ f, copyIdx }, i) => (
                     <button key={`${f.id}-${copyIdx}`} type="button" className="shelf-poster" onClick={() => onSelectFilm(f)}
@@ -1626,7 +1613,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
                     </button>
                   ))}
                 </div>
-              ) : shelfViewMode === 'spine' ? (
+              ) : sectionMode === 'spines' ? (
                 <>
                   {/* عنوان بالای قفسه، مثل نمای Wall */}
                   <div className="shelf-spine-caption" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
