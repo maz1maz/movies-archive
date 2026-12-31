@@ -106,6 +106,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
   const [hideShelved, setHideShelved] = useState(true)
   const [azLetter, setAzLetter] = useState(null)
   const [shelfViewMode, setShelfViewMode] = useState('spine')
+  const [modeSlot, setModeSlot] = useState(null)
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 640px)').matches)
   const [tools, setTools] = useState(false)
   const [covers, setCovers] = useState(true)
@@ -1136,6 +1137,7 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
           </div>
         </div>
 
+        <div className="shelves-view-bar">
         <div className="shelves-view-switch">
           <button
             type="button"
@@ -1149,14 +1151,18 @@ export default function LocationBrowserModal({ films, onSelectFilm, onClose, can
             className={shelvesView === 'wall' ? 'active' : ''}
             onClick={() => setShelvesView('wall')}
           >
-            Wall{closet ? ` · C${closet}` : ' · all closets'}
+            Wall{closet ? ` · C${closet}` : mobile ? '' : ' · all closets'}
           </button>
+        </div>
+          {/* کلید Cards/Spines از BookshelfView اینجا میاد تا کنار Section/Wall باشه */}
+          {shelvesView === 'wall' && <div ref={setModeSlot} />}
         </div>
 
         {waiting && !spotKey && <p className="shelves-loading" role="status">Loading the archive… counts will fill in.</p>}
         {shelvesView === 'wall' ? (
           <div className="location-browser-body">
             <BookshelfView
+              modeSlot={modeSlot}
               films={films}
               onSelectFilm={onSelectFilm}
               onFilmsChanged={onFilmsChanged}
